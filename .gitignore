@@ -1,6 +1,7 @@
 # Python artefacts
 .venv
 **/pycache/**
+*.pyc
 
 # vscode settings
 .vscode
