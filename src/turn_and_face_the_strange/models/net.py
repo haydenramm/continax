@@ -1,5 +1,4 @@
 import torch
-import torch.nn.functional as F
 from torch import nn
 
 
@@ -11,19 +10,26 @@ class MLP(nn.Module):
         @param activation_key:     Activation function selection, as a string.
         """
         super().__init__()
-        activation_dict: dict = {"relu": F.relu, "sigmoid": F.sigmoid, "tanh": F.tanh}
+        activation_dict: dict[str, nn.Module] = {
+            "relu": nn.ReLU,
+            "sigmoid": nn.Sigmoid,
+            "tanh": nn.Tanh,
+        }
         self.layer_sizes = layer_sizes
         if not layer_sizes[0] == 784:
             raise ValueError("First layer size for MNIST must be 784.")
         if not layer_sizes[-1] == 10:
             raise ValueError("Final layer size for MNIST must be 10.")
 
-        self.layers = [
-            nn.Linear(layer_sizes[i], layer_sizes[i + 1])
-            for i in range(len(layer_sizes) - 1)
-        ]
+        layers = []
 
-        self.activation = activation_dict[activation_key]
+        self.activation = activation_dict[activation_key]()
+        for i in range(len(layer_sizes) - 2):
+            layers.append(nn.Linear(layer_sizes[i], layer_sizes[i + 1]))
+            layers.append(self.activation)
+        layers.append(nn.Linear(layer_sizes[-2], layer_sizes[-1]))
+
+        self.sequential = nn.Sequential(*layers)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
@@ -34,9 +40,7 @@ class MLP(nn.Module):
         @return out: Logits (pre-softmax) across all classes.
         """
         out = x.view(x.shape[0], -1)
-        for l in self.layers[:-1]:
-            out = l(self.activation(out))
-        out = self.layers[-1](out)
+        out = self.sequential(out)
         return out
 
 
