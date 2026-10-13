@@ -15,7 +15,7 @@ class MLP(nn.Module):
         self.layer_sizes = layer_sizes
         if not layer_sizes[0] == 784:
             raise ValueError("First layer size for MNIST must be 784.")
-        if not layer_sizes[-1]:
+        if not layer_sizes[-1] == 10:
             raise ValueError("Final layer size for MNIST must be 10.")
 
         self.layers = [
