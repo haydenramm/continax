@@ -12,9 +12,7 @@ from torch.utils.data import DataLoader, Dataset, Subset
 from torchvision.datasets import MNIST
 
 # Make sure that everything is purely deterministic
-MANUAL_SEED = 42
 torch.use_deterministic_algorithms(True)
-torch.manual_seed(MANUAL_SEED)
 
 
 class PermuteTransform:
@@ -22,10 +20,16 @@ class PermuteTransform:
 
     @param img:  Input image, not permuted
     @return img: Image after permutation applied
+
     """
 
+    def __init__(self, seed: int):
+        self.seed = seed
+
     def __call__(self, sample: torch.Tensor) -> torch.Tensor:
-        permutation = torch.randperm(28 * 28)
+        generator = torch.Generator()
+        generator.manual_seed(self.seed)
+        permutation = torch.randperm(n=28 * 28, generator=generator)
         sample = sample.view(
             -1,
         )[permutation]
@@ -34,7 +38,7 @@ class PermuteTransform:
 
 
 def visualize_dataset(
-    dataset: Dataset | Subset, dataset_name: str | None = None
+    dataset: Dataset | Subset, dataset_name: str | None = None, sample_seed: int = 42
 ) -> None:
     """Plots 9 samples from a dataset as bitmap images.
 
@@ -45,7 +49,7 @@ def visualize_dataset(
     fig = plt.figure(figsize=(8, 8))
     cols, rows = 3, 3
     generator = torch.Generator()
-    generator.manual_seed(MANUAL_SEED)
+    generator.manual_seed(sample_seed)
     for i in range(1, cols * rows + 1):
         sample_idx = torch.randint(len(dataset), size=(1,), generator=generator).item()
         img, label = dataset[sample_idx]
@@ -56,8 +60,8 @@ def visualize_dataset(
     plt.show()
 
 
-def visualize_permutation() -> None:
-    permute_transform = PermuteTransform()
+def visualize_permutation(seed: int = 42) -> None:
+    permute_transform = PermuteTransform(seed=seed)
     img = torch.randn(size=(1, 28, 28))
     img_permuted = permute_transform(img)
 
@@ -84,7 +88,7 @@ def get_vanilla_mnist_dataset(
 
 
 def get_permuted_mnist_dataset(
-    data_path: str | os.PathLike = "../data", train: bool = True
+    data_path: str | os.PathLike = "../data", train: bool = True, seed: int = 42
 ) -> Dataset:
 
     permuted_dataset = MNIST(
@@ -92,7 +96,7 @@ def get_permuted_mnist_dataset(
         train=train,
         download=True,
         transform=torchvision.transforms.Compose(
-            [torchvision.transforms.ToTensor(), PermuteTransform()]
+            [torchvision.transforms.ToTensor(), PermuteTransform(seed=seed)]
         ),
     )
 
@@ -112,6 +116,7 @@ def visualize_pipeline() -> None:
 
     vanilla_train_set = get_vanilla_mnist_dataset()
     permuted_train_set = get_permuted_mnist_dataset()
+    permuted_train_set_1 = get_permuted_mnist_dataset(seed=43)
     zeros_ones_train_set = get_split_mnist_dataset(
         mnist_dataset=vanilla_train_set, indices=[0, 1]
     )
@@ -122,6 +127,7 @@ def visualize_pipeline() -> None:
     visualize_permutation()
     visualize_dataset(dataset=vanilla_train_set, dataset_name="MNIST")
     visualize_dataset(dataset=permuted_train_set, dataset_name="Permuted MNIST")
+    visualize_dataset(dataset=permuted_train_set_1, dataset_name="Permuted MNIST 1")
     visualize_dataset(dataset=zeros_ones_train_set, dataset_name="Split MNIST [0, 1]")
     visualize_dataset(dataset=ones_threes_train_set, dataset_name="Split MNIST [1, 3]")
 
