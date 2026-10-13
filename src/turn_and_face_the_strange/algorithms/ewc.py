@@ -1,0 +1,76 @@
+"""
+Implementation of Elastic Weight Consolidation (EWC) as per Kirkpatrick et al. (2017) [arXiv:1612.00796v2]
+Using some help (with significant modifications) from Moskomule (https://github.com/moskomule/ewc.pytorch/tree/master)
+"""
+
+import torch
+import torch.nn.functional as F
+from nngeometry import FIM
+from nngeometry.object.pspace import PMatDiag, PVector
+from torch import nn
+from torch.utils.data import DataLoader
+
+
+class EWC:
+    def __init__(self, model: nn.Module, dataloaders: list[DataLoader], lamda: float):
+        """Initialization function for Elastic Weight Consolidation.
+
+        @param model: The model which we want to train via EWC.
+        @param dataloaders: List of dataloaders, with one dataloader per task.
+        @param lamda: Hyperparameter for balancing CE loss and regularization terms.
+        """
+
+        self.model = model
+        self.dataloaders = dataloaders
+        self.parameter_history: dict[str, PVector] = {}
+        self.lamda = lamda
+        self.fisher = self._diag_fisher()
+
+    def _diag_fisher(self, loader: DataLoader) -> PMatDiag:
+        """Calculates the (diagonal) Fisher information matrix for the parameters."""
+        diag_fisher = FIM(model=self.model, loader=loader, representation=PMatDiag)
+        return diag_fisher
+
+    def run_continual_learning_loop(self, epochs_per_task: int) -> None:
+        """Runs the continual learning loop across multiple tasks.
+
+        @param epochs_per_task: The number of epochs of gradient descent which we will perform on each task.
+        """
+
+        for i, d_loader in enumerate(self.dataloaders):
+            self._train_single_task(
+                n_epochs=epochs_per_task, dataloader=d_loader, task_idx=i
+            )
+
+            # Store parameter values at end of task for future EWC objectives.
+            self.parameter_history[i] = PVector.from_model(self.model)
+
+        raise NotImplementedError
+
+    def regularization_penalty(self, loader: DataLoader) -> torch.Tensor:
+        loss = 0
+        w = PVector.from_model(self.model)
+        fisher_diag = self._diag_fisher(loader=loader)
+        for theta in self.parameter_history.values():
+            loss += fisher_diag.vTMv(w - theta)
+
+    def _train_single_task(
+        self, n_epochs: int, dataloader: DataLoader, task_idx: str | int | None = None
+    ) -> None:
+        """
+        @param n_epochs: Number of epochs of gradient descent.
+        @param dataloader: Dataloader object containing training data.
+        """
+        optimizer = torch.optim.SGD(params=self.model.parameters())
+        for epoch in range(1, n_epochs + 1):
+            for imgs, labels in dataloader:
+                optimizer.zero_grad()
+                logits = self.model(imgs)
+
+                loss = F.cross_entropy(logits, labels)
+                loss += self.lamda * self.regularization_penalty(loader=dataloader)
+                loss.backward()
+                optimizer.step()
+
+            if epoch == 1 or epoch % 5 == 0:
+                print(f"Loss at epoch {epoch}, task {task_idx}:")
