@@ -4,19 +4,14 @@ from torch import nn
 
 
 class MLP(nn.Module):
-    def __init__(
-        self,
-        layer_sizes: list[int],
-        activation_key: str,
-    ) -> None:
+    def __init__(self, layer_sizes: list[int], activation_key: str) -> None:
         """Initialization function for Multilayer Perceptron Model.
 
-        @param layer_sizes:    Sizes of the hidden layers as a list of integers.
-        @param activation_key: Activation function selection, as a string.
+        @param layer_sizes:        Sizes of the hidden layers as a list of integers.
+        @param activation_key:     Activation function selection, as a string.
         """
         super().__init__()
         activation_dict: dict = {"relu": F.relu, "sigmoid": F.sigmoid, "tanh": F.tanh}
-
         self.layer_sizes = layer_sizes
         if not layer_sizes[0] == 784:
             raise ValueError("First layer size for MNIST must be 784.")
