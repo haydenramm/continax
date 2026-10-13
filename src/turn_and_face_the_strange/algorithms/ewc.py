@@ -28,7 +28,12 @@ class EWC:
 
     def _diag_fisher(self, loader: DataLoader) -> PMatDiag:
         """Calculates the (diagonal) Fisher information matrix for the parameters."""
-        diag_fisher = FIM(model=self.model, loader=loader, representation=PMatDiag)
+        diag_fisher = FIM(
+            model=self.model,
+            loader=loader,
+            variant="classif_logits",
+            representation=PMatDiag,
+        )
         return diag_fisher
 
     def run_continual_learning_loop(self, epochs_per_task: int) -> None:
@@ -44,8 +49,6 @@ class EWC:
 
             # Store parameter values at end of task for future EWC objectives.
             self.parameter_history[i] = PVector.from_model(self.model)
-
-        raise NotImplementedError
 
     def regularization_penalty(self, loader: DataLoader) -> torch.Tensor:
         loss = 0
