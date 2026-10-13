@@ -27,11 +27,14 @@ class EWC:
         self.fisher = self._diag_fisher()
 
     def _diag_fisher(self, loader: DataLoader) -> PMatDiag:
-        """Calculates the (diagonal) Fisher information matrix for the parameters."""
+        """Calculates the (diagonal) Fisher information matrix for the parameters.
+
+        @param loader: Dataloader object containing training data.
+        """
         diag_fisher = FIM(
             model=self.model,
             loader=loader,
-            variant="classif_logits",
+            variant="classif_logits",  # interpreting model output as logits.
             representation=PMatDiag,
         )
         return diag_fisher
@@ -51,11 +54,23 @@ class EWC:
             self.parameter_history[i] = PVector.from_model(self.model)
 
     def regularization_penalty(self, loader: DataLoader) -> torch.Tensor:
+        """Calculates the classic EWC regularization penalty term using the diagonal Fisher information matrix.
+
+        @param loader: Dataloader object containing training set, used to calculate FIM.
+        @returns: loss: Loss from regularization penalties.
+        """
         loss = 0
+
+        # Convert model weights to vector.
         w = PVector.from_model(self.model)
+
+        # Get diagonal approximation of fisher matrix.
         fisher_diag = self._diag_fisher(loader=loader)
         for theta in self.parameter_history.values():
+            # One regularization penalty per previous obtained value of theta.
             loss += fisher_diag.vTMv(w - theta)
+
+        return loss
 
     def _train_single_task(
         self, n_epochs: int, dataloader: DataLoader, task_idx: str | int | None = None
@@ -63,15 +78,21 @@ class EWC:
         """
         @param n_epochs: Number of epochs of gradient descent.
         @param dataloader: Dataloader object containing training data.
+        @param task_idx: Label to index the task. This is entirely for our benefit.
         """
+
         optimizer = torch.optim.SGD(params=self.model.parameters())
         for epoch in range(1, n_epochs + 1):
             for imgs, labels in dataloader:
                 optimizer.zero_grad()
                 logits = self.model(imgs)
 
+                # Loss = L_CE + L_EWC
                 loss = F.cross_entropy(logits, labels)
-                loss += self.lamda * self.regularization_penalty(loader=dataloader)
+                loss += (
+                    0.5 * self.lamda * self.regularization_penalty(loader=dataloader)
+                )
+
                 loss.backward()
                 optimizer.step()
 
