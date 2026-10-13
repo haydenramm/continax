@@ -838,6 +838,19 @@ wheels = [
 ]
 
 [[package]]
+name = "nngeometry"
+version = "0.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "torch" },
+    { name = "torchvision" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/fa/af/acedd531bfe195998e589311cbff4b0c559ffebfbef51101f15c9180c7a0/nngeometry-0.4.tar.gz", hash = "sha256:ce441ba2e1dba60b494b00698eb986409e3fcb26b02699e23e508261ebd691ed", size = 957001, upload-time = "2025-04-13T10:09:46.851Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e4/96/6d9ef1286ada9e9343c7a4111c9885b1ee2fcd6da3316cafdee872f3a565/nngeometry-0.4-py3-none-any.whl", hash = "sha256:e397827c16bce93d69817a8f5635543bafa9766855761cdaa3559f7060927697", size = 34646, upload-time = "2025-04-13T10:09:45.202Z" },
+]
+
+[[package]]
 name = "numpy"
 version = "2.5.3"
 source = { registry = "https://pypi.org/simple" }
@@ -1538,6 +1551,7 @@ source = { editable = "." }
 dependencies = [
     { name = "ipykernel" },
     { name = "matplotlib" },
+    { name = "nngeometry" },
     { name = "pandas" },
     { name = "torch" },
     { name = "torchvision" },
@@ -1547,6 +1561,7 @@ dependencies = [
 requires-dist = [
     { name = "ipykernel", specifier = ">=7.4.0" },
     { name = "matplotlib", specifier = ">=3.11.2" },
+    { name = "nngeometry", specifier = ">=0.4" },
     { name = "pandas", specifier = ">=3.0.6" },
     { name = "torch", specifier = ">=2.14.1" },
     { name = "torchvision", specifier = ">=0.29.1" },
