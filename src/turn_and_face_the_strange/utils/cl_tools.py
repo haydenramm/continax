@@ -1,0 +1,44 @@
+import argparse
+import json
+import os
+
+
+def generate_argparser() -> argparse.ArgumentParser:
+    """Creates argument parser object for the experimental run.
+
+    @returns parser: Custom instance of the argument parser class.
+    """
+
+    parser = argparse.ArgumentParser(
+        description="Main function for running the pipeline."
+    )
+    parser.add_argument(
+        "--ewc", action="store_true", help="Run EWC for selected datasets."
+    )
+    parser.add_argument(
+        "--vcl", action="store_true", help="Run VCL for selected datasets."
+    )
+    parser.add_argument(
+        "--vogn", action="store_true", help="Run VOGN for selected datasets."
+    )
+    parser.add_argument(
+        "--splitmnist",
+        action="store_true",
+        help="Run CL task for Split MNIST datasets.",
+    )
+    parser.add_argument(
+        "--permutedmnist",
+        action="store_true",
+        help="Run CL task for Permuted MNIST datasets.",
+    )
+
+
+def load_configuration(config_path: str | os.PathLike = "./config") -> dict:
+    """Loads hyperparameter configuration from JSON file.
+
+    @param config_path: Path to .JSON configuration file.
+    @returns d: Configuration information as a dictionary.
+    """
+    with open(config_path, "r") as f:
+        d = json.load(f)
+    return d

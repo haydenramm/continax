@@ -1,23 +1,17 @@
-import argparse
-import json
-
 import numpy as np
 from torch.utils.data import DataLoader, Dataset
 
 from turn_and_face_the_strange.algorithms.ewc import EWC
 from turn_and_face_the_strange.models.net import MLP
+from turn_and_face_the_strange.utils.cl_tools import (
+    generate_argparser,
+    load_configuration,
+)
 from turn_and_face_the_strange.utils.data_pipeline import (
     get_permuted_mnist_dataset,
     get_split_mnist_dataset,
     get_vanilla_mnist_dataset,
 )
-
-
-def load_configuration(config_path="./config") -> dict:
-    """Loads hyperparameters from JSON file."""
-    with open(config_path, "r") as f:
-        d = json.load(f)
-    return d
 
 
 def run_ewc(
@@ -76,32 +70,11 @@ def run_vcl(d):
 
 
 def main(data_path="./data"):
-    parser = argparse.ArgumentParser(
-        description="Main function for running the pipeline."
-    )
-    parser.add_argument(
-        "--ewc", action="store_true", help="Run EWC for selected datasets."
-    )
-    parser.add_argument(
-        "--vcl", action="store_true", help="Run VCL for selected datasets."
-    )
-    parser.add_argument(
-        "--vogn", action="store_true", help="Run VOGN for selected datasets."
-    )
-    parser.add_argument(
-        "--splitmnist",
-        action="store_true",
-        help="Run CL task for Split MNIST datasets.",
-    )
-    parser.add_argument(
-        "--permutedmnist",
-        action="store_true",
-        help="Run CL task for Permuted MNIST datasets.",
-    )
 
     vanilla_mnist = get_vanilla_mnist_dataset(data_path=data_path)
     d = load_configuration()
 
+    parser = generate_argparser()
     args = parser.parse_args()
 
     if args.ewc:
