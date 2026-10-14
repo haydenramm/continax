@@ -69,13 +69,14 @@ def run_vcl(d):
     raise NotImplementedError
 
 
-def main(data_path="./data"):
+def main():
 
     vanilla_mnist = get_vanilla_mnist_dataset(data_path=data_path)
     d = load_configuration()
 
     parser = generate_argparser()
     args = parser.parse_args()
+    data_path = args.d
 
     if args.ewc:
         print("Running EWC ...")

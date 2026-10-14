@@ -12,6 +12,9 @@ def generate_argparser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Main function for running the pipeline."
     )
+    parser = parser.add_argument(
+        "--data", "-d", type=str
+    )
     parser.add_argument(
         "--ewc", action="store_true", help="Run EWC for selected datasets."
     )
