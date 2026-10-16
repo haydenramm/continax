@@ -26,7 +26,7 @@ class EWC:
         self.lamda = lamda
         self.fisher = self._diag_fisher()
 
-    def _diag_fisher(self, loader: DataLoader) -> PMatDiag:
+    def _diag_fisher(self, loader: DataLoader, device) -> PMatDiag:
         """Calculates the (diagonal) Fisher information matrix for the parameters.
 
         @param loader: Dataloader object containing training data.
@@ -37,6 +37,7 @@ class EWC:
             variant="classif_logits",  # interpreting model output as logits.
             representation=PMatDiag,
         )
+        diag_fisher.to(device)
         return diag_fisher
 
     def run_continual_learning_loop(self, epochs_per_task: int, device) -> None:
@@ -67,12 +68,10 @@ class EWC:
         w = PVector.from_model(self.model)
 
         # Get diagonal approximation of fisher matrix.
-        fisher_diag = self._diag_fisher(loader=loader)
+        fisher_diag = self._diag_fisher(loader=loader, device=device)
         for theta in self.parameter_history.values():
             # One regularization penalty per previous obtained value of theta.
             loss += fisher_diag.vTMv(w - theta)
-
-        loss.to(device=device)
 
         return loss
 
