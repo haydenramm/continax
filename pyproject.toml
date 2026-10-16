@@ -13,6 +13,7 @@ dependencies = [
     "nngeometry>=0.4",
     "pandas>=3.0.6",
     "torch>=2.14.1",
+    "torchsso",
     "torchvision>=0.29.1",
 ]
 
@@ -22,3 +23,9 @@ turn-and-face-the-strange = "turn_and_face_the_strange:main"
 [build-system]
 requires = ["uv_build>=0.12.19,<0.13.0"]
 build-backend = "uv_build"
+
+[tool.uv.extra-build-dependencies]
+chainer = ["setuptools<81"]
+
+[tool.uv.sources]
+torchsso = { git = "https://github.com/cybertronai/pytorch-sso" }
