@@ -54,10 +54,11 @@ class EWC:
             # Store parameter values at end of task for future EWC objectives.
             self.parameter_history[i] = PVector.from_model(self.model)
 
-    def regularization_penalty(self, loader: DataLoader) -> torch.Tensor:
+    def regularization_penalty(self, loader: DataLoader, device) -> torch.Tensor:
         """Calculates the classic EWC regularization penalty term using the diagonal Fisher information matrix.
 
         @param loader: Dataloader object containing training set, used to calculate FIM.
+        @param device:
         @returns: loss: Loss from regularization penalties.
         """
         loss = 0
@@ -70,6 +71,8 @@ class EWC:
         for theta in self.parameter_history.values():
             # One regularization penalty per previous obtained value of theta.
             loss += fisher_diag.vTMv(w - theta)
+
+        loss.to(device=device)
 
         return loss
 
@@ -98,7 +101,9 @@ class EWC:
                 # Loss = L_CE + L_EWC
                 loss = F.cross_entropy(logits, labels)
                 loss += (
-                    0.5 * self.lamda * self.regularization_penalty(loader=dataloader)
+                    0.5
+                    * self.lamda
+                    * self.regularization_penalty(loader=dataloader, device=device)
                 )
 
                 loss.backward()
