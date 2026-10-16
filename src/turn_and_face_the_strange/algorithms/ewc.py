@@ -30,6 +30,7 @@ class EWC:
         """Calculates the (diagonal) Fisher information matrix for the parameters.
 
         @param loader: Dataloader object containing training data.
+        @param device: Either GPU via cuda or the cpu depending on availability.
         """
         diag_fisher = FIM(
             model=self.model,
@@ -59,7 +60,7 @@ class EWC:
         """Calculates the classic EWC regularization penalty term using the diagonal Fisher information matrix.
 
         @param loader: Dataloader object containing training set, used to calculate FIM.
-        @param device:
+        @param device: Either GPU via cuda or the cpu depending on availability.
         @returns: loss: Loss from regularization penalties.
         """
         loss = 0
