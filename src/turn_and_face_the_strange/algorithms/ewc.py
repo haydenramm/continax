@@ -39,15 +39,16 @@ class EWC:
         )
         return diag_fisher
 
-    def run_continual_learning_loop(self, epochs_per_task: int) -> None:
+    def run_continual_learning_loop(self, epochs_per_task: int, device) -> None:
         """Runs the continual learning loop across multiple tasks.
 
         @param epochs_per_task: The number of epochs of gradient descent which we will perform on each task.
+        @param device: Either GPU via cuda or the cpu depending on availability.
         """
 
         for i, d_loader in enumerate(self.dataloaders):
             self._train_single_task(
-                n_epochs=epochs_per_task, dataloader=d_loader, task_idx=i
+                n_epochs=epochs_per_task, dataloader=d_loader, task_idx=i, device=device
             )
 
             # Store parameter values at end of task for future EWC objectives.
@@ -73,17 +74,24 @@ class EWC:
         return loss
 
     def _train_single_task(
-        self, n_epochs: int, dataloader: DataLoader, task_idx: str | int | None = None
+        self,
+        n_epochs: int,
+        dataloader: DataLoader,
+        device,
+        task_idx: str | int | None = None,
     ) -> None:
         """
         @param n_epochs: Number of epochs of gradient descent.
         @param dataloader: Dataloader object containing training data.
+        @param device: Either GPU via cuda or CPU. Data will be loaded onto this device.
         @param task_idx: Label to index the task. This is entirely for our benefit.
         """
 
         optimizer = torch.optim.SGD(params=self.model.parameters())
         for epoch in range(1, n_epochs + 1):
             for imgs, labels in dataloader:
+                imgs.to(device)
+                labels.to(device)
                 optimizer.zero_grad()
                 logits = self.model(imgs)
 

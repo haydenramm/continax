@@ -1,4 +1,5 @@
 import numpy as np
+import torch
 from torch.utils.data import DataLoader, Dataset
 
 from turn_and_face_the_strange.algorithms.ewc import EWC
@@ -29,7 +30,9 @@ def run_ewc(
     """
 
     # Initialize MLP model
+    device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
     my_model = MLP(layer_sizes=d["LAYER_SIZES"], activation_key="relu")
+    my_model.to(device=device)
 
     if run_split_mnist:
         mnist_split_dataloaders = [
@@ -57,7 +60,7 @@ def run_ewc(
 
         ewc_permuted_MNIST = EWC(model=my_model, dataloaders=mnist_permuted_dataloaders)
         ewc_permuted_MNIST.run_continual_learning_loop(
-            epochs_per_task=d["EPOCHS_PER_TASK"]
+            epochs_per_task=d["EPOCHS_PER_TASK"], device=device
         )
 
 
@@ -70,13 +73,12 @@ def run_vcl(d):
 
 
 def main():
-
-    vanilla_mnist = get_vanilla_mnist_dataset(data_path=data_path)
-    d = load_configuration()
-
     parser = generate_argparser()
     args = parser.parse_args()
     data_path = args.d
+
+    vanilla_mnist = get_vanilla_mnist_dataset(data_path=data_path)
+    d = load_configuration()
 
     if args.ewc:
         print("Running EWC ...")
