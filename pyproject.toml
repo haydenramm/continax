@@ -13,7 +13,6 @@ dependencies = [
     "nngeometry>=0.4",
     "pandas>=3.0.6",
     "torch>=2.14.1",
-    "torchsso",
     "torchvision>=0.29.1",
 ]
 
@@ -26,6 +25,3 @@ build-backend = "uv_build"
 
 [tool.uv.extra-build-dependencies]
 chainer = ["setuptools<81"]
-
-[tool.uv.sources]
-torchsso = { git = "https://github.com/cybertronai/pytorch-sso" }

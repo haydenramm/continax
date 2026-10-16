@@ -13,13 +13,25 @@ directly on the parameters of the model.
 """
 
 import torch.nn.functional as F
-import torchsso
 from torch import nn
 from torch.utils.data import DataLoader
 
 
+class VOGNOptimizer:
+    """VOGN optimizer itself. I know I have overloaded naming here, but I didn't expect to have to implement VOGN from scratch, by-hand."""
+
+    def __init__(self, model: nn.Module, dataset_size: int):
+        raise NotImplementedError
+
+    def zero_grad(self):
+        raise NotImplementedError
+
+    def step(self):
+        raise NotImplementedError
+
+
 class VOGN:
-    """VOGN algorithm class."""
+    """VOGN algorithm class, including training loops, etc."""
 
     def __init__(self, model: nn.Module, dataloaders: list[DataLoader]) -> None:
         self.model = model
@@ -44,9 +56,7 @@ class VOGN:
         device,
         task_idx: int | str | None = None,
     ) -> None:
-        optimizer = torchsso.optim.VOGN(
-            self.model, dataset_size=len(DataLoader.dataset)
-        )
+        optimizer = VOGNOptimizer(self.model, dataset_size=len(DataLoader.dataset))
 
         for epoch in range(1, n_epochs + 1):
             for imgs, labels in dataloader:
