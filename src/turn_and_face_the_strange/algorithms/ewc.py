@@ -10,8 +10,10 @@ from nngeometry.object.pspace import PMatDiag, PVector
 from torch import nn
 from torch.utils.data import DataLoader
 
+from turn_and_face_the_strange.algorithms.algorithm import Algorithm
 
-class EWC:
+
+class EWC(Algorithm):
     def __init__(self, model: nn.Module, dataloaders: list[DataLoader], lamda: float):
         """Initialization function for Elastic Weight Consolidation.
 
