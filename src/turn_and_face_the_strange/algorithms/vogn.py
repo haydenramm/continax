@@ -92,12 +92,6 @@ class VOGN(Algorithm):
     def _move_tau(self, epoch, n_epochs):
         self.tau = ((self.tau_final - self.tau_init) / n_epochs) * epoch + self.tau_init
 
-    def _sample_network_weights(self):
-        for i, p in enumerate(self.model.parameters()):
-            p_sample = self.mus[i] + torch.sqrt(self.vs[i]) * torch.randn_like(p.data)
-            assert p_sample.shape == p.data.shape
-            p.data = p_sample
-
     def _get_gradients(self, loss):
         avg_gradients = [torch.zeros_like(p.data) for p in self.model.parameters()]
         avg_squared_gradients = [

@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 
+import torch
 from torch import nn
 from torch.utils.data import DataLoader
 
@@ -30,9 +31,12 @@ class Algorithm(ABC):
 
 
 class VariationalAlgorithm(Algorithm, ABC):
-    @abstractmethod
     def _sample_network_weights(self) -> None:
-        pass
+        """Uses the reparametrization trick to sample network weights and perform backprop"""
+        for i, p in enumerate(self.model.parameters()):
+            p_sample = self.mus[i] + torch.sqrt(self.vs[i]) * torch.randn_like(p.data)
+            assert p_sample.shape == p.data.shape
+            p.data = p_sample
 
     @abstractmethod
     def _initialize_distribution(self) -> None:

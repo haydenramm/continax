@@ -73,9 +73,14 @@ def run_vcl(d):
 
 
 def main():
+
     parser = generate_argparser()
     args = parser.parse_args()
     data_path = args.d
+
+    # Make everything reproducible
+    torch.manual_seed(args.rseed)
+    np.random.seed(args.rseed)
 
     vanilla_mnist = get_vanilla_mnist_dataset(data_path=data_path)
     d = load_configuration()
@@ -90,9 +95,11 @@ def main():
         )
 
     if args.vcl:
+        print("Running VCL ...")
         run_vcl(d=d)
 
     if args.vogn:
+        print("Running VOGN ...")
         run_vogn(d=d)
 
 
