@@ -8,16 +8,23 @@ from torch.utils.data import DataLoader
 class Algorithm(ABC):
     """Base class for algorithms."""
 
-    def __init__(self, model: nn.Module, dataloaders: list[DataLoader]):
+    def __init__(self, model: nn.Module, dataloaders: list[DataLoader]) -> None:
+        """Initialization function for algorithms. All of our algorithms are structured the same basic way—
+        they get (a) a model and (b) a list of dataloaders, one dataloader per task.
+
+        There will be algorithm-specific deviations from this.
+        """
         super().__init__()
         self.model = model
         self.dataloaders = dataloaders
 
-    def run_continual_learning_loop(self, epochs_per_task: int, device) -> None:
+    def run_continual_learning_loop(
+        self, epochs_per_task: int, device: torch.Device
+    ) -> None:
         """Runs the continual learning loop across multiple tasks.
 
         @param epochs_per_task: The number of epochs of gradient descent which we will perform on each task.
-        @param device: Either GPU via cuda or the cpu depending on availability.
+        @param device:          Either GPU via cuda or the cpu depending on availability.
         """
 
         for i, d_loader in enumerate(self.dataloaders):
@@ -26,8 +33,17 @@ class Algorithm(ABC):
             )
 
     @abstractmethod
-    def _train_single_task(self, n_epochs, dataloader, task_idx, device):
-        pass
+    def _train_single_task(
+        self, n_epochs: int, dataloader: DataLoader, task_idx: int, device: torch.Device
+    ):
+        """Function calling algorithm training on a single task.
+
+        @param n_epochs:   Number of epochs for which we optimize on the single task.
+        @param dataloader: Task-specific dataloader.
+        @param task_idx:   Useful integer index to keep track of how many tasks we have performed.
+        @param device:     Device onto which we cast our data and labels.
+        """
+        raise NotImplementedError
 
 
 class VariationalAlgorithm(Algorithm, ABC):
@@ -39,6 +55,9 @@ class VariationalAlgorithm(Algorithm, ABC):
 
     def _sample_network_weights(self) -> None:
         """Uses the reparametrization trick to sample network weights and perform backprop"""
+
+        # Sample parameters from each layer via theta = mu + sigma * eps where
+        # eps is drawn from a uniform Gaussian.
         for i, p in enumerate(self.model.parameters()):
             p_sample = self.mus[i] + torch.sqrt(self.vs[i]) * torch.randn_like(p.data)
             assert p_sample.shape == p.data.shape
@@ -46,8 +65,13 @@ class VariationalAlgorithm(Algorithm, ABC):
 
     @abstractmethod
     def _initialize_distribution(self) -> None:
-        pass
+        """At startup, we want the distribution's parameters to be that of some specified PRIOR.
+
+        This is what we want to be called at startup.
+        """
+        raise NotImplementedError
 
     @abstractmethod
     def _update_dist_params(self) -> None:
-        pass
+        """For variational methods, we update the parameters of the distribution."""
+        raise NotImplementedError

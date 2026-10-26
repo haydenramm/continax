@@ -85,12 +85,21 @@ class VOGN(Algorithm):
         ]
 
     def _decay_alpha(self):
+        """Schedule for decaying learning rate; here, we decay learning rate by a factor of 10 each time."""
         self.alpha = self.alpha / 10
 
-    def _move_tau(self, epoch, n_epochs):
+    def _move_tau(self, epoch: int, n_epochs: int):
+        """Linearly scales up tau, the tempering parameter, over the course of the run.
+
+        @param epoch:    The current epoch number.
+        @param n_epochs: The total number of epochs over which descent will run.
+        """
         self.tau = ((self.tau_final - self.tau_init) / n_epochs) * epoch + self.tau_init
 
-    def _get_gradients(self, loss):
+    def _get_gradients(
+        self, loss: torch.Tensor
+    ) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
+        """Computes gradients and squared gradients with respect to the model parameters."""
         avg_gradients = [torch.zeros_like(p.data) for p in self.model.parameters()]
         avg_squared_gradients = [
             torch.zeros_like(p.data) for p in self.model.parameters()
@@ -106,7 +115,11 @@ class VOGN(Algorithm):
 
         return avg_gradients, avg_squared_gradients
 
-    def _update_dist_params(self, gradients, squared_gradients):
+    def _update_dist_params(
+        self, gradients: list[torch.Tensor], squared_gradients: list[torch.Tensor]
+    ) -> None:
+        """Updates the parameters describing the distribution (mean and variance for the distribution over parameters)."""
+
         delta_twiddle = self.tau * self.delta * self.N**-1
         for i, m in enumerate(self.ms):
             m = self.beta1 * m
@@ -125,9 +138,16 @@ class VOGN(Algorithm):
         self,
         n_epochs: int,
         dataloader: DataLoader,
-        device,
+        device: torch.Device,
         task_idx: int | str | None = None,
     ) -> None:
+        """Runs optimization for a single task.
+
+        @param n_epochs:   Number of epochs over which optimization will be performed for the single task.
+        @param dataloader: Dataloader containing data for the current task.
+        @param device:     Device onto which we are casting data (imgs, labels)
+        @param task_idx:   Integer index used to keep track of which task we are currently on.
+        """
         self.N = len(dataloader.dataset)
         for epoch in range(1, n_epochs + 1):
             epoch_loss = 0.0
