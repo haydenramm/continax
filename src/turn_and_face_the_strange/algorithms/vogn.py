@@ -98,7 +98,7 @@ class VOGN(Algorithm):
             assert p_sample.shape == p.data.shape
             p.data = p_sample
 
-    def _step(self, loss):
+    def _get_gradients(self, loss):
         avg_gradients = [torch.zeros_like(p.data) for p in self.model.parameters()]
         avg_squared_gradients = [
             torch.zeros_like(p.data) for p in self.model.parameters()
@@ -112,9 +112,7 @@ class VOGN(Algorithm):
                 avg_gradients[i] += m**-1 * gradients[i]
                 avg_squared_gradients[i] += m**-1 * gradients[i] ** 2
 
-        self._update_dist_params(
-            gradients=avg_gradients, squared_gradients=avg_squared_gradients
-        )
+        return avg_gradients, avg_squared_gradients
 
     def _update_dist_params(self, gradients, squared_gradients):
         delta_twiddle = self.tau * self.delta * self.N**-1
@@ -148,8 +146,7 @@ class VOGN(Algorithm):
 
                 # Loss = L_CE + L_EWC
                 loss = F.cross_entropy(logits, labels)
-
-                self._step(loss=loss)
+                self._update_dist_params(*self._get_gradients(loss=loss))
                 epoch_loss += loss.item()
 
             if self.alpha_schedule is not None and epoch in self.alpha_schedule:

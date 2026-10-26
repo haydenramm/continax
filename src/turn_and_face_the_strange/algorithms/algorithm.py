@@ -12,12 +12,20 @@ class Algorithm(ABC):
         self.model = model
         self.dataloaders = dataloaders
 
-    @abstractmethod
-    def run_tasks(self):
-        pass
+    def run_continual_learning_loop(self, epochs_per_task: int, device) -> None:
+        """Runs the continual learning loop across multiple tasks.
+
+        @param epochs_per_task: The number of epochs of gradient descent which we will perform on each task.
+        @param device: Either GPU via cuda or the cpu depending on availability.
+        """
+
+        for i, d_loader in enumerate(self.dataloaders):
+            self._train_single_task(
+                n_epochs=epochs_per_task, dataloader=d_loader, task_idx=i, device=device
+            )
 
     @abstractmethod
-    def _run_single_task(self):
+    def _train_single_task(self, n_epochs, dataloader, task_idx, device):
         pass
 
 
