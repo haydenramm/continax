@@ -1,33 +1,49 @@
 import torch
 from torch import nn
 
+# Dictionary of mappings from activation selection to nn Module
+ACTIVATION_DICT: dict[str, nn.Module] = {
+    "relu": nn.ReLU,
+    "sigmoid": nn.Sigmoid,
+    "tanh": nn.Tanh,
+}
+
 
 class MLP(nn.Module):
-    def __init__(self, layer_sizes: list[int], activation_key: str) -> None:
-        """Initialization function for Multilayer Perceptron Model.
+    def __init__(
+        self,
+        layer_sizes: list[int] | None = None,
+        activation_key: str = "relu",
+    ) -> None:
+        """Initialization function for Multilayer Perceptron Model. Note that the final layer has NO bias.
 
         @param layer_sizes:        Sizes of the hidden layers as a list of integers.
         @param activation_key:     Activation function selection, as a string.
         """
         super().__init__()
-        activation_dict: dict[str, nn.Module] = {
-            "relu": nn.ReLU,
-            "sigmoid": nn.Sigmoid,
-            "tanh": nn.Tanh,
-        }
+
+        if layer_sizes is None:
+            layer_sizes = [784, 512, 512, 10]
+
         self.layer_sizes = layer_sizes
-        if not layer_sizes[0] == 784:
+        self.activation_key = activation_key
+        self.activation = ACTIVATION_DICT[self.activation_key]()
+        self._build_net()
+
+    def _build_net(self) -> None:
+        """Constructs the network as a nn.Sequential module."""
+
+        if not self.layer_sizes[0] == 784:
             raise ValueError("First layer size for MNIST must be 784.")
-        if not layer_sizes[-1] == 10:
+        if not self.layer_sizes[-1] == 10:
             raise ValueError("Final layer size for MNIST must be 10.")
 
         layers = []
 
-        self.activation = activation_dict[activation_key]()
-        for i in range(len(layer_sizes) - 2):
-            layers.append(nn.Linear(layer_sizes[i], layer_sizes[i + 1]))
+        for i in range(len(self.layer_sizes) - 2):
+            layers.append(nn.Linear(self.layer_sizes[i], self.layer_sizes[i + 1]))
             layers.append(self.activation)
-        layers.append(nn.Linear(layer_sizes[-2], layer_sizes[-1]))
+        layers.append(nn.Linear(self.layer_sizes[-2], self.layer_sizes[-1], bias=False))
 
         self.sequential = nn.Sequential(*layers)
 
@@ -45,7 +61,6 @@ class MLP(nn.Module):
 
 
 if __name__ == "__main__":
-    layer_sizes = [784, 400, 10]
-    model = MLP(layer_sizes=layer_sizes, activation_key="relu")
+    model = MLP()
     out = model(torch.randn(size=(10, 28, 28)))
     assert out.shape == torch.Size((10, 10))
