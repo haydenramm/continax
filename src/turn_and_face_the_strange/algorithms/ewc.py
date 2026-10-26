@@ -21,9 +21,7 @@ class EWC(Algorithm):
         @param dataloaders: List of dataloaders, with one dataloader per task.
         @param lamda: Hyperparameter for balancing CE loss and regularization terms.
         """
-
-        self.model = model
-        self.dataloaders = dataloaders
+        super().__init__(model=model, dataloaders=dataloaders)
         self.parameter_history: dict[str, PVector] = {}
         self.lamda = lamda
         self.fisher = self._diag_fisher()

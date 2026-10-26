@@ -29,6 +29,7 @@ class VOGN(Algorithm):
     def __init__(
         self,
         model: nn.Module,
+        dataloaders: list[DataLoader],
         alpha: float = 1e-3,
         beta1: float = 0.9,
         beta2: float = 0.999,
@@ -42,6 +43,7 @@ class VOGN(Algorithm):
         """Initialization function for the VOGN optimizer.
 
         @param model:          The model whom we aim to optimize.
+        @param dataloaders:    List of dataloader objects for each task.
         @param alpha:          The learning rate for gradient descent.
         @param beta1:          Momentum parameter for the mean gradients.
         @param beta2:          Momentum parameter for the variance estimate.
@@ -54,7 +56,8 @@ class VOGN(Algorithm):
                                in the list.
         """
 
-        self.model = model
+        super().__init__(model=model, dataloaders=dataloaders)
+
         self.alpha = alpha
         self.tau_init = tau_init
         self.tau_final = tau_final
