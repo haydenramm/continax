@@ -70,8 +70,6 @@ class VOGN(Algorithm):
         self.mc_samples = mc_samples
         self.delta = delta
 
-        self._initialize_distribution()
-
     def _initialize_distribution(self):
         """We need m, mu, and sigma associated with each parameter. M is the biased estimate of the mean,
         mu is the estimate of the mean after bias correction. Sigma is the variance."""

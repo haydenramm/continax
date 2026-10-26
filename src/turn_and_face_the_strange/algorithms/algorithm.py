@@ -31,6 +31,12 @@ class Algorithm(ABC):
 
 
 class VariationalAlgorithm(Algorithm, ABC):
+    """Base class for variational algorithms that define a distribution over"""
+
+    def __init__(self, model, dataloaders):
+        super().__init__(model, dataloaders)
+        self._initialize_distribution()
+
     def _sample_network_weights(self) -> None:
         """Uses the reparametrization trick to sample network weights and perform backprop"""
         for i, p in enumerate(self.model.parameters()):

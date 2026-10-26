@@ -28,8 +28,6 @@ class VCL(VariationalAlgorithm):
         self.lr = lr
         self.coreset_fraction = coreset_fraction
 
-        # Initialize VCL with mean 0 and variance 1
-        self._initialize_distribution()
         self.coreset = None
 
     def _initialize_distribution(self) -> None:
