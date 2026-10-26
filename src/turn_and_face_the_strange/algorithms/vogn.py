@@ -70,9 +70,9 @@ class VOGN(Algorithm):
         self.mc_samples = mc_samples
         self.delta = delta
 
-        self._initialize_distribution_parameter_arrays()
+        self._initialize_distribution()
 
-    def _initialize_distribution_parameter_arrays(self):
+    def _initialize_distribution(self):
         """We need m, mu, and sigma associated with each parameter. M is the biased estimate of the mean,
         mu is the estimate of the mean after bias correction. Sigma is the variance."""
         self.ms = [
@@ -81,7 +81,7 @@ class VOGN(Algorithm):
         self.mus = [
             torch.full_like(input=p.data, fill_value=0) for p in self.model.parameters()
         ]
-        self.ss = [
+        self.vs = [
             torch.full_like(input=p.data, fill_value=1 / self.delta)
             for p in self.model.parameters()
         ]
@@ -94,7 +94,7 @@ class VOGN(Algorithm):
 
     def _sample_network_weights(self):
         for i, p in enumerate(self.model.parameters()):
-            p_sample = self.mus[i] + torch.sqrt(self.sss[i]) * torch.randn_like(p.data)
+            p_sample = self.mus[i] + torch.sqrt(self.vs[i]) * torch.randn_like(p.data)
             assert p_sample.shape == p.data.shape
             p.data = p_sample
 
