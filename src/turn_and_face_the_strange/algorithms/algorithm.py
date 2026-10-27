@@ -47,7 +47,7 @@ class Algorithm(ABC):
 
 
 class VariationalAlgorithm(Algorithm, ABC):
-    """Base class for variational algorithms that define a distribution over"""
+    """Base class for variational algorithms that define a distribution over parameters."""
 
     def __init__(self, model, dataloaders):
         super().__init__(model, dataloaders)
