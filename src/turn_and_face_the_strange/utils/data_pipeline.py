@@ -24,10 +24,21 @@ class PermuteTransform:
 
     """
 
-    def __init__(self, seed: int):
+    def __init__(self, seed: int = 42):
+        """
+        Initialization function for the Permutation Transform. Performs a fixed
+        pseudorandom permutation on all images in a dataset, seeded.
+
+        @param seed: Pseudorandom seed value for the permutation.
+        """
         self.seed = seed
 
     def __call__(self, sample: torch.Tensor) -> torch.Tensor:
+        """Performs permutation on a sample.
+
+        @param sample:  Image tensor object drawn from the dataset.
+        @return sample: Permuted image tensor.
+        """
         generator = torch.Generator()
         generator.manual_seed(self.seed)
         permutation = torch.randperm(n=28 * 28, generator=generator)
@@ -51,12 +62,15 @@ def visualize_dataset(
 
     @param dataset:      The dataset whose samples we want to visualize.
     @param dataset_name: String label denoting the name of the dataset.
+    @param sample_seed:  Seed for pseudorandom sampling of images from the dataset.
     """
 
     fig = plt.figure(figsize=(8, 8))
     cols, rows = 3, 3
     generator = torch.Generator()
     generator.manual_seed(sample_seed)
+
+    # Plot nine randomly selected images.
     for i in range(1, cols * rows + 1):
         sample_idx = torch.randint(len(dataset), size=(1,), generator=generator).item()
         img, label = dataset[sample_idx]
@@ -69,6 +83,11 @@ def visualize_dataset(
 
 # ---------------------------- #
 def visualize_permutation(seed: int = 42) -> None:
+    """Visualizes the permutation by plotting the permuted image.
+
+    @param seed: Seed for pseudorandom permutation of the image.
+    """
+
     permute_transform = PermuteTransform(seed=seed)
     img = torch.randn(size=(1, 28, 28))
     img_permuted = permute_transform(img)
@@ -125,21 +144,34 @@ def inspect_split_loader():
 def get_vanilla_mnist_dataset(
     data_path: str | os.PathLike = "../data", train: bool = True
 ) -> Dataset:
+    """Return the normal "vanilla" MNIST dataset, where the images have only been transformed into tensors.
 
-    vanilla_train_set = MNIST(
+    @param data_path:        Path at which the MNIST dataset will be stored.
+    @param train:            Boolean variable. If set to true, then the train dataset is downloaded. Else, the validation set.
+    @return vanilla_dataset: Dataset object containing either the MNIST train or validation set.
+    """
+
+    vanilla_dataset = MNIST(
         root=data_path,
         train=train,
         download=True,
         transform=torchvision.transforms.ToTensor(),
     )
 
-    return vanilla_train_set
+    return vanilla_dataset
 
 
 # ---------------------------- #
 def get_permuted_mnist_dataset(
     data_path: str | os.PathLike = "../data", train: bool = True, seed: int = 42
 ) -> Dataset:
+    """Returns a permuted copy of the MNIST dataset, where the random permutation is governed by the seed supplied.
+
+    @param data_path:        Path at which the MNIST dataset will be stored.
+    @param train:            Boolean variable. If set to true, then the train dataset is downloaded. Else, the validation set.
+    @param seed:             Seed for pseudorandom permutation of the image.
+    @return vanilla_dataset: Dataset object containing either the MNIST train or validation set.
+    """
 
     permuted_dataset = MNIST(
         root=data_path,
@@ -154,39 +186,56 @@ def get_permuted_mnist_dataset(
 
 
 # ---------------------------- #
-def get_split_mnist_dataset(mnist_dataset: Dataset, indices: list[int]) -> Dataset:
-    """Extracts digit class(es) from MNIST as a subset."""
-    label_mask = torch.isin(mnist_dataset.targets, torch.tensor(indices))
+def get_split_mnist_dataset(mnist_dataset: Dataset, classes: list[int]) -> Dataset:
+    """Extracts digits from specified classes from MNIST as a subset.
+
+    @param mnist_dataset:   The vanilla MNIST dataset from which we want to extract digits of specific classes.
+    @param classes:         List of integers specifying which digit classes we want to extract from MNIST.
+    @return classes_subset: Subset object containing digits from the specified class.
+    """
+    label_mask = torch.isin(mnist_dataset.targets, torch.tensor(classes))
     indices = torch.tensor([i for (i, x) in enumerate(label_mask) if x])
-    class_data = Subset(dataset=mnist_dataset, indices=indices)
-    return class_data
+    classes_subset = Subset(dataset=mnist_dataset, indices=indices)
+    return classes_subset
 
 
 # ---------------------------- #
 def get_dataloaders_list(
-    key, *, data_path="./data", indices, seed, ptasks
+    key, *, data_path="./data", classes_list: list[list[int]], seed: int, ptasks: int
 ) -> list[DataLoader]:
+    """Produces a list of dataloaders, which each dataloader corresponding to a separate task in the CL regime.
+
+    @param key:          Specifies which dataset (permuted or split MNIST) we are interested in.
+    @param data_path:    Path where the data will be stored.
+    @param classes_list: For permuted MNIST, this is a list of list of integers. Each item in the list
+                         is a list of class labels that will appear in a specific task.
+    @param seed:         Seed for generating random permutations of the MNIST set, if pmnist is selected.
+    @param ptasks:       Number of permutation tasks if the user requests the permutation dataset.
+    """
+
+    vanilla_mnist_dataset = get_vanilla_mnist_dataset(data_path)
+
     if key == "pmnist":
         if ptasks is None:
             raise ValueError(
                 "Error: have not specified the number of permutated MNIST tasks we want to run."
             )
         min_seed = seed
-        max_seed = seed + (ptasks - 1)
+        max_seed = seed + (ptasks - 2)  # One task should be the unpermuted vanilla set.
         permutation_seeds = np.arange(min_seed, max_seed, step=1)
         dataloaders = [
             DataLoader(get_permuted_mnist_dataset(seed=ps)) for ps in permutation_seeds
         ]
+        dataloaders.append(DataLoader(vanilla_mnist_dataset))
 
     elif key == "smnist":
-        vanilla_mnist_dataset = get_vanilla_mnist_dataset(data_path)
         dataloaders = [
             DataLoader(
                 get_split_mnist_dataset(
-                    mnist_dataset=vanilla_mnist_dataset, indices=idxs
+                    mnist_dataset=vanilla_mnist_dataset, classes=classes
                 )
             )
-            for idxs in indices
+            for classes in classes_list
         ]
 
     else:

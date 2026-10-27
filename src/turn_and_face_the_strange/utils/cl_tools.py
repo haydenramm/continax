@@ -1,3 +1,8 @@
+"""
+Command line tools for the project. These include making the argument parser (which has so many arguments that it didn't really make sense to do it elsewhere),
+and the loading of the configuration from the JSON file, which I hope to deprecate at some point in the future.
+"""
+
 import argparse
 import json
 import os

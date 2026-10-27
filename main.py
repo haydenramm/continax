@@ -72,6 +72,7 @@ def select_and_run_algorithms(args, dataloaders, d, device):
         run_algorithm(dataloaders=dataloaders, device=device, d=d, algorithm_key="VOGN")
 
 
+# --------------------- #
 def main():
 
     parser = generate_argparser()

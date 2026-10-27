@@ -22,10 +22,10 @@ import torch.nn.functional as F
 from torch import nn
 from torch.utils.data import DataLoader
 
-from turn_and_face_the_strange.algorithms.algorithm import Algorithm
+from turn_and_face_the_strange.algorithms.algorithm import VariationalAlgorithm
 
 
-class VOGN(Algorithm):
+class VOGN(VariationalAlgorithm):
     def __init__(
         self,
         model: nn.Module,
@@ -97,17 +97,25 @@ class VOGN(Algorithm):
         self.tau = ((self.tau_final - self.tau_init) / n_epochs) * epoch + self.tau_init
 
     def _get_gradients(
-        self, loss: torch.Tensor
+        self, batch_loss: torch.Tensor
     ) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
-        """Computes gradients and squared gradients with respect to the model parameters."""
+        """Computes gradients and squared gradients with respect to the model parameters.
+
+        @param batch_loss:             The total loss for the batch, as a tensor.
+        @return avg_gradients:         Average of gradients obtained from monte carlo samples.
+        @return avg_squared_gradients: Average of squared gradients for the GGN approximation.
+        """
+
         avg_gradients = [torch.zeros_like(p.data) for p in self.model.parameters()]
         avg_squared_gradients = [
             torch.zeros_like(p.data) for p in self.model.parameters()
         ]
+
+        # Gradients and squared gradients are averaged over multiple MC samples of the weights.
         for m in range(self.mc_samples):
             self._sample_network_weights()
             gradients = torch.autograd.grad(
-                outputs=loss, inputs=self.model.parameters()
+                outputs=batch_loss, inputs=self.model.parameters()
             )
             for i in range(len(avg_gradients)):
                 avg_gradients[i] += m**-1 * gradients[i]
@@ -118,18 +126,26 @@ class VOGN(Algorithm):
     def _update_dist_params(
         self, gradients: list[torch.Tensor], squared_gradients: list[torch.Tensor]
     ) -> None:
-        """Updates the parameters describing the distribution (mean and variance for the distribution over parameters)."""
+        """Updates the parameters describing the distribution (mean and variance for the distribution over parameters).
 
+        @param gradients:         Gradients from the batch, averaged over multiple MC samples.
+        @param squared_gradients: Squared gradients from the batch, averaged over multiple MC samples.
+        """
+
+        # Scaled prior, using tempering parameter and dataset size.
         delta_twiddle = self.tau * self.delta * self.N**-1
         for i, m in enumerate(self.ms):
+            # Update each biased mean estimate for every parameter.
             m = self.beta1 * m
             +(delta_twiddle * self.mus[i] + gradients[i])
 
         for i, s in enumerate(self.ss):
+            # Update variance for each parameter.
             s = (1 - self.tau * self.beta2) * s
             +self.beta2 * squared_gradients
 
         for i, mu in enumerate(self.mus):
+            # Update bias-corrected mean estimate for every parameter.
             mu = mu - self.alpha * self.ms[i] / (
                 delta_twiddle + self.ss[i] + self.gamma
             )
@@ -149,18 +165,26 @@ class VOGN(Algorithm):
         @param task_idx:   Integer index used to keep track of which task we are currently on.
         """
         self.N = len(dataloader.dataset)
+
+        # Outer loop: each epoch involves cycling throught the whole dataset.
         for epoch in range(1, n_epochs + 1):
             epoch_loss = 0.0
+
+            # Inner loop: each run of the loop is one batch.
             for imgs, labels in dataloader:
                 imgs.to(device)
                 labels.to(device)
                 logits = self.model(imgs)
 
                 # Loss = L_CE + L_EWC
-                loss = F.cross_entropy(logits, labels)
-                self._update_dist_params(*self._get_gradients(loss=loss))
-                epoch_loss += loss.item()
+                batch_loss = F.cross_entropy(logits, labels)
 
+                # Perform optimization step on parameters mu, sigma
+                self._update_dist_params(*self._get_gradients(batch_loss=batch_loss))
+
+                epoch_loss += batch_loss.item()
+
+            # Learning rate scheduler.
             if self.alpha_schedule is not None and epoch in self.alpha_schedule:
                 self._decay_alpha()
 
