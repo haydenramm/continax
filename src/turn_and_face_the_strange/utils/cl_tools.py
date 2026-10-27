@@ -12,12 +12,22 @@ def generate_argparser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Main function for running the pipeline."
     )
-    parser.add_argument("--data", "-d", type=str)
-    parser.add_argument("--rseed", type=int)
+    parser.add_argument("--data", "-d", default="./data", type=str)
+    parser.add_argument("--rseed", default=42, type=int)
+    parser.add_argument(
+        "--ptasks",
+        default=None,
+        type=int | None,
+        help="Number of permutated MNIST tasks we want.",
+    )
 
     parser.add_argument(
         "--ewc", action="store_true", help="Run EWC for selected datasets."
     )
+    parser.add_argument(
+        "--ewc-lamda", default=None, type=int | None, help="Hyperparameter for EWC."
+    )
+
     parser.add_argument(
         "--vcl", action="store_true", help="Run VCL for selected datasets."
     )
