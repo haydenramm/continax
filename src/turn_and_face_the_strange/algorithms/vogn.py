@@ -37,7 +37,7 @@ class VOGN(VariationalAlgorithm):
         gamma: float = 1e-3,
         tau_init: float = 0.1,
         tau_final: float = 1,
-        delta: float = 0,
+        delta: float = 0.5,
         alpha_schedule: list[int] | None = None,
     ) -> None:
         """Initialization function for the VOGN optimizer.
