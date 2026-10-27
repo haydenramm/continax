@@ -35,12 +35,12 @@ def generate_argparser() -> argparse.ArgumentParser:
         "--vogn", action="store_true", help="Run VOGN for selected datasets."
     )
     parser.add_argument(
-        "--splitmnist",
+        "--smnist",
         action="store_true",
         help="Run CL task for Split MNIST datasets.",
     )
     parser.add_argument(
-        "--permutedmnist",
+        "--pmnist",
         action="store_true",
         help="Run CL task for Permuted MNIST datasets.",
     )

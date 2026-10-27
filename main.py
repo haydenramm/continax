@@ -48,7 +48,7 @@ def run_algorithm(
     algorithm.run_continual_learning_loop(epochs_per_task=d["EPOCHS_PER_TASK"])
 
 
-def select_and_run_algorithm(args, dataloaders, d, device):
+def select_and_run_algorithms(args, dataloaders, d, device):
 
     if args.ewc:
         print("Running EWC ...")
@@ -81,9 +81,15 @@ def main():
 
     seed_everything(seed=args.rseed)
 
-    dataloaders = get_dataloaders_list(args, d)
+    if args.pmnist:
+        key = "pmnist"
+        dataloaders = get_dataloaders_list(key, ptasks=args.ptasks, seed=args.rseed)
+        select_and_run_algorithms(args, dataloaders, d, device)
 
-    select_and_run_algorithm(args, dataloaders, d, device)
+    if args.smnist:
+        key = "smnist"
+        dataloaders = get_dataloaders_list(key, indices=d["INDICES"])
+        select_and_run_algorithms(args, dataloaders, d, device)
 
 
 if __name__ == "__main__":

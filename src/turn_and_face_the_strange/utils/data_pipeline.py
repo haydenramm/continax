@@ -163,32 +163,34 @@ def get_split_mnist_dataset(mnist_dataset: Dataset, indices: list[int]) -> Datas
 
 
 # ---------------------------- #
-def get_dataloaders_list(args, d) -> list[DataLoader]:
-    if args.permutedmnist:
-        if args.ptasks is None:
+def get_dataloaders_list(
+    key, *, data_path="./data", indices, seed, ptasks
+) -> list[DataLoader]:
+    if key == "pmnist":
+        if ptasks is None:
             raise ValueError(
                 "Error: have not specified the number of permutated MNIST tasks we want to run."
             )
-        min_seed = args.rseed
-        max_seed = min_seed + (args.ptasks - 1)
+        min_seed = seed
+        max_seed = seed + (ptasks - 1)
         permutation_seeds = np.arange(min_seed, max_seed, step=1)
         dataloaders = [
             DataLoader(get_permuted_mnist_dataset(seed=ps)) for ps in permutation_seeds
         ]
 
-    elif args.splitmnist:
-        vanilla_mnist_dataset = get_vanilla_mnist_dataset(data_path=args.d)
+    elif key == "smnist":
+        vanilla_mnist_dataset = get_vanilla_mnist_dataset(data_path)
         dataloaders = [
             DataLoader(
                 get_split_mnist_dataset(
                     mnist_dataset=vanilla_mnist_dataset, indices=idxs
                 )
             )
-            for idxs in d["INDICES"]
+            for idxs in indices
         ]
 
     else:
-        raise ValueError("Do you want permuted MNIST or split MNIST?")
+        raise ValueError(f"Unknown key for dataset selection: {key}.")
 
     return dataloaders
 
