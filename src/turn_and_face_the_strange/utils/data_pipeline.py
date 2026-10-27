@@ -6,6 +6,7 @@ I have tried to use as much of the existing PyTorch infrastructure as possible.
 import os
 
 import matplotlib.pyplot as plt
+import numpy as np
 import torch
 import torchvision
 from torch.utils.data import DataLoader, Dataset, Subset
@@ -37,6 +38,12 @@ class PermuteTransform:
         return sample
 
 
+######################################
+# Utilities for visualizing the data #
+######################################
+
+
+# ---------------------------- #
 def visualize_dataset(
     dataset: Dataset | Subset, dataset_name: str | None = None, sample_seed: int = 42
 ) -> None:
@@ -60,6 +67,7 @@ def visualize_dataset(
     plt.show()
 
 
+# ---------------------------- #
 def visualize_permutation(seed: int = 42) -> None:
     permute_transform = PermuteTransform(seed=seed)
     img = torch.randn(size=(1, 28, 28))
@@ -73,44 +81,7 @@ def visualize_permutation(seed: int = 42) -> None:
     plt.show()
 
 
-def get_vanilla_mnist_dataset(
-    data_path: str | os.PathLike = "../data", train: bool = True
-) -> Dataset:
-
-    vanilla_train_set = MNIST(
-        root=data_path,
-        train=train,
-        download=True,
-        transform=torchvision.transforms.ToTensor(),
-    )
-
-    return vanilla_train_set
-
-
-def get_permuted_mnist_dataset(
-    data_path: str | os.PathLike = "../data", train: bool = True, seed: int = 42
-) -> Dataset:
-
-    permuted_dataset = MNIST(
-        root=data_path,
-        train=train,
-        download=True,
-        transform=torchvision.transforms.Compose(
-            [torchvision.transforms.ToTensor(), PermuteTransform(seed=seed)]
-        ),
-    )
-
-    return permuted_dataset
-
-
-def get_split_mnist_dataset(mnist_dataset: Dataset, indices: list[int]) -> Dataset:
-    """Extracts digit class(es) from MNIST as a subset."""
-    label_mask = torch.isin(mnist_dataset.targets, torch.tensor(indices))
-    indices = torch.tensor([i for (i, x) in enumerate(label_mask) if x])
-    class_data = Subset(dataset=mnist_dataset, indices=indices)
-    return class_data
-
-
+# ---------------------------- #
 def visualize_pipeline() -> None:
     """Function for sanity-checking the permutations."""
 
@@ -132,6 +103,7 @@ def visualize_pipeline() -> None:
     visualize_dataset(dataset=ones_threes_train_set, dataset_name="Split MNIST [1, 3]")
 
 
+# ---------------------------- #
 def inspect_split_loader():
     """Function to make sure that all of the indices in the split loader are correct."""
     vanilla_train_set = get_vanilla_mnist_dataset()
@@ -144,6 +116,88 @@ def inspect_split_loader():
             assert targets.item() == 0 or targets.item() == 1
 
 
-if __name__ == "__main__":
+#####################
+# Dataset retrieval #
+#####################
+
+
+# ---------------------------- #
+def get_vanilla_mnist_dataset(
+    data_path: str | os.PathLike = "../data", train: bool = True
+) -> Dataset:
+
+    vanilla_train_set = MNIST(
+        root=data_path,
+        train=train,
+        download=True,
+        transform=torchvision.transforms.ToTensor(),
+    )
+
+    return vanilla_train_set
+
+
+# ---------------------------- #
+def get_permuted_mnist_dataset(
+    data_path: str | os.PathLike = "../data", train: bool = True, seed: int = 42
+) -> Dataset:
+
+    permuted_dataset = MNIST(
+        root=data_path,
+        train=train,
+        download=True,
+        transform=torchvision.transforms.Compose(
+            [torchvision.transforms.ToTensor(), PermuteTransform(seed=seed)]
+        ),
+    )
+
+    return permuted_dataset
+
+
+# ---------------------------- #
+def get_split_mnist_dataset(mnist_dataset: Dataset, indices: list[int]) -> Dataset:
+    """Extracts digit class(es) from MNIST as a subset."""
+    label_mask = torch.isin(mnist_dataset.targets, torch.tensor(indices))
+    indices = torch.tensor([i for (i, x) in enumerate(label_mask) if x])
+    class_data = Subset(dataset=mnist_dataset, indices=indices)
+    return class_data
+
+
+# ---------------------------- #
+def get_dataloaders_list(args, d) -> list[DataLoader]:
+    if args.permutedmnist:
+        if args.ptasks is None:
+            raise ValueError(
+                "Error: have not specified the number of permutated MNIST tasks we want to run."
+            )
+        min_seed = args.rseed
+        max_seed = min_seed + (args.ptasks - 1)
+        permutation_seeds = np.arange(min_seed, max_seed, step=1)
+        dataloaders = [
+            DataLoader(get_permuted_mnist_dataset(seed=ps)) for ps in permutation_seeds
+        ]
+
+    elif args.splitmnist:
+        vanilla_mnist_dataset = get_vanilla_mnist_dataset(data_path=args.d)
+        dataloaders = [
+            DataLoader(
+                get_split_mnist_dataset(
+                    mnist_dataset=vanilla_mnist_dataset, indices=idxs
+                )
+            )
+            for idxs in d["INDICES"]
+        ]
+
+    else:
+        raise ValueError("Do you want permuted MNIST or split MNIST?")
+
+    return dataloaders
+
+
+# ---------------------------- #
+def main():
     visualize_pipeline()
     inspect_split_loader()
+
+
+if __name__ == "__main__":
+    main()
