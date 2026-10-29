@@ -83,7 +83,8 @@ class EWC(Algorithm):
         device,
         task_idx: str | int | None = None,
     ) -> None:
-        """
+        """Performs optimization for a single task in the continual learning regimen.
+
         @param n_epochs: Number of epochs of gradient descent.
         @param dataloader: Dataloader object containing training data.
         @param device: Either GPU via cuda or CPU. Data will be loaded onto this device.
