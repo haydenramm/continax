@@ -40,7 +40,7 @@ class PermuteTransform:
         @return sample: Permuted image tensor.
         """
         generator = torch.Generator()
-        generator.manual_seed(self.seed)
+        generator.manual_seed(int(self.seed))
         permutation = torch.randperm(n=28 * 28, generator=generator)
         sample = sample.view(
             -1,
