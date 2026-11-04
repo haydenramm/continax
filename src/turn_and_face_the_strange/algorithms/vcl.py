@@ -111,7 +111,7 @@ class VCL(VariationalAlgorithm):
         return kld
 
     def _train_single_task(
-        self, n_epochs: int, dataloader: DataLoader, task_idx: int, device: torch.Device
+        self, n_epochs: int, dataloader: DataLoader, task_idx: int, device
     ):
         """Performs optimization on a single task in the CL curriculum.
 
@@ -167,9 +167,7 @@ class VCL(VariationalAlgorithm):
             coreset_addition_dataset
         )
 
-    def run_continual_learning_loop(
-        self, epochs_per_task: int, device: torch.Device
-    ) -> None:
+    def run_continual_learning_loop(self, epochs_per_task: int, device) -> None:
         """Runs the continual learning curriculum, performing optimization across all tasks.
 
         @param epochs_per_task: Number of epochs of optimization performed for each task in the curriculum.

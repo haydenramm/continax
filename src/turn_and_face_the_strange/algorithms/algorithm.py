@@ -18,9 +18,7 @@ class Algorithm(ABC):
         self.model = model
         self.dataloaders = dataloaders
 
-    def run_continual_learning_loop(
-        self, epochs_per_task: int, device: torch.Device
-    ) -> None:
+    def run_continual_learning_loop(self, epochs_per_task: int, device) -> None:
         """Runs the continual learning loop across multiple tasks.
 
         @param epochs_per_task: The number of epochs of gradient descent which we will perform on each task.
@@ -34,7 +32,7 @@ class Algorithm(ABC):
 
     @abstractmethod
     def _train_single_task(
-        self, n_epochs: int, dataloader: DataLoader, task_idx: int, device: torch.Device
+        self, n_epochs: int, dataloader: DataLoader, task_idx: int, device
     ):
         """Function calling algorithm training on a single task.
 

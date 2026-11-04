@@ -154,7 +154,7 @@ class VOGN(VariationalAlgorithm):
         self,
         n_epochs: int,
         dataloader: DataLoader,
-        device: torch.Device,
+        device,
         task_idx: int | str | None = None,
     ) -> None:
         """Runs optimization for a single task.
