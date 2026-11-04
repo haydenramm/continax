@@ -29,7 +29,7 @@ class VOGN(VariationalAlgorithm):
     def __init__(
         self,
         model: nn.Module,
-        dataloaders: list[DataLoader],
+        dataloader_dict: dict[DataLoader],
         alpha: float = 1e-3,
         beta1: float = 0.9,
         beta2: float = 0.999,
@@ -56,7 +56,7 @@ class VOGN(VariationalAlgorithm):
                                in the list.
         """
 
-        super().__init__(model=model, dataloaders=dataloaders)
+        super().__init__(model=model, dataloader_dict=dataloader_dict)
 
         self.alpha = alpha
         self.tau_init = tau_init

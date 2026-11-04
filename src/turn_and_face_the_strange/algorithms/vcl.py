@@ -19,7 +19,7 @@ class VCL(VariationalAlgorithm):
     def __init__(
         self,
         model: nn.Module,
-        dataloaders: list[DataLoader],
+        dataloader_dict: dict[DataLoader],
         lr: float,
         coreset_fraction: float,
     ):
@@ -30,7 +30,7 @@ class VCL(VariationalAlgorithm):
         @lr:                     Learning rate for descent on mu and sigma (note: **NOT** the model parameters.)
         @param coreset_fraction: Fraction of the dataset that will be left in the coreset.
         """
-        super().__init__(model=model, dataloaders=dataloaders)
+        super().__init__(model=model, dataloaders=dataloader_dict)
 
         self.lr = lr
         self.coreset_fraction = coreset_fraction
@@ -173,7 +173,7 @@ class VCL(VariationalAlgorithm):
         @param epochs_per_task: Number of epochs of optimization performed for each task in the curriculum.
         @param device:          Device onto which we cast data (images, labels)
         """
-        for i, d_loader in enumerate(self.dataloaders):
+        for i, d_loader in self.dataloader_dict.items():
             d_t_minus_coreset, coreset_addition = self._parition_loader(d_loader)
 
             d_loader_prime = self._prep_data(

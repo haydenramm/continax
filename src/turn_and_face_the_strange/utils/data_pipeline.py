@@ -200,7 +200,7 @@ def get_split_mnist_dataset(mnist_dataset: Dataset, classes: list[int]) -> Datas
 
 
 # ---------------------------- #
-def get_dataloaders_list(
+def get_dataloaders_dict(
     key,
     *,
     batch_size: int,
@@ -208,8 +208,8 @@ def get_dataloaders_list(
     classes_list: list[list[int]] | None = None,
     seed: int = 42,
     ptasks: int | None = None,
-) -> list[DataLoader]:
-    """Produces a list of dataloaders, which each dataloader corresponding to a separate task in the CL regime.
+) -> dict[DataLoader]:
+    """Produces a dictionary of dataloaders, which each dataloader corresponding to a separate task in the CL regime.
 
     @param key:          Specifies which dataset (permuted or split MNIST) we are interested in.
     @param batch_size:   Size of the SGD batch for the DataLoader object.
@@ -260,7 +260,9 @@ def get_dataloaders_list(
     else:
         raise ValueError(f"Unknown key for dataset selection: {key}.")
 
-    return dataloaders
+    dataloaders_dict = {i: dataloader for i, dataloader in enumerate(dataloaders)}
+
+    return dataloaders_dict
 
 
 # ---------------------------- #

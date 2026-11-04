@@ -14,14 +14,16 @@ from turn_and_face_the_strange.algorithms.algorithm import Algorithm
 
 
 class EWC(Algorithm):
-    def __init__(self, model: nn.Module, dataloaders: list[DataLoader], lamda: float):
+    def __init__(
+        self, model: nn.Module, dataloader_dict: dict[DataLoader], lamda: float
+    ):
         """Initialization function for Elastic Weight Consolidation.
 
         @param model: The model which we want to train via EWC.
         @param dataloaders: List of dataloaders, with one dataloader per task.
         @param lamda: Hyperparameter for balancing CE loss and regularization terms.
         """
-        super().__init__(model=model, dataloaders=dataloaders)
+        super().__init__(model=model, dataloaders=dataloader_dict)
         self.parameter_history: dict[str, PVector] = {}
         self.lamda = lamda
         self.fisher = self._diag_fisher()
@@ -48,7 +50,7 @@ class EWC(Algorithm):
         @param device: Either GPU via cuda or the cpu depending on availability.
         """
 
-        for i, d_loader in enumerate(self.dataloaders):
+        for i, d_loader in self.dataloader_dict.items():
             self._train_single_task(
                 n_epochs=epochs_per_task, dataloader=d_loader, task_idx=i, device=device
             )

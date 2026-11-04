@@ -12,7 +12,7 @@ from turn_and_face_the_strange.utils.cl_tools import (
     generate_argparser,
     load_configuration,
 )
-from turn_and_face_the_strange.utils.data_pipeline import get_dataloaders_list
+from turn_and_face_the_strange.utils.data_pipeline import get_dataloaders_dict
 
 ALGORITHM_DICT: dict[str, Algorithm] = {
     "EWC": EWC,
@@ -84,13 +84,15 @@ def main():
 
     if args.pmnist:
         key = "pmnist"
-        dataloaders = get_dataloaders_list(key, ptasks=args.ptasks, seed=args.rseed)
-        select_and_run_algorithms(args, dataloaders, d, device)
+        dataloaders_dict = get_dataloaders_dict(
+            key, ptasks=args.ptasks, seed=args.rseed
+        )
+        select_and_run_algorithms(args, dataloaders_dict, d, device)
 
     if args.smnist:
         key = "smnist"
-        dataloaders = get_dataloaders_list(key, indices=d["INDICES"])
-        select_and_run_algorithms(args, dataloaders, d, device)
+        dataloaders_dict = get_dataloaders_dict(key, indices=d["INDICES"])
+        select_and_run_algorithms(args, dataloaders_dict, d, device)
 
 
 if __name__ == "__main__":
