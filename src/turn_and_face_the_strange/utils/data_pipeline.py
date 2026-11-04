@@ -201,11 +201,18 @@ def get_split_mnist_dataset(mnist_dataset: Dataset, classes: list[int]) -> Datas
 
 # ---------------------------- #
 def get_dataloaders_list(
-    key, *, data_path="./data", classes_list: list[list[int]], seed: int, ptasks: int
+    key,
+    *,
+    batch_size: int,
+    data_path="./data",
+    classes_list: list[list[int]] | None = None,
+    seed: int = 42,
+    ptasks: int | None = None,
 ) -> list[DataLoader]:
     """Produces a list of dataloaders, which each dataloader corresponding to a separate task in the CL regime.
 
     @param key:          Specifies which dataset (permuted or split MNIST) we are interested in.
+    @param batch_size:   Size of the SGD batch for the DataLoader object.
     @param data_path:    Path where the data will be stored.
     @param classes_list: For permuted MNIST, this is a list of list of integers. Each item in the list
                          is a list of class labels that will appear in a specific task.
