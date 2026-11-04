@@ -227,8 +227,11 @@ def get_dataloaders_list(
             raise ValueError(
                 "Error: have not specified the number of permutated MNIST tasks we want to run."
             )
+        if seed is None:
+            raise ValueError("No random seed provided for permutation.")
+
         min_seed = seed
-        max_seed = seed + (ptasks - 2)  # One task should be the unpermuted vanilla set.
+        max_seed = seed + (ptasks - 1)  # One task should be the unpermuted vanilla set.
         permutation_seeds = np.arange(min_seed, max_seed, step=1)
         dataloaders = [
             DataLoader(
