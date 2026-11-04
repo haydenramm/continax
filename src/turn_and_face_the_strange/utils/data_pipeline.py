@@ -231,16 +231,25 @@ def get_dataloaders_list(
         max_seed = seed + (ptasks - 2)  # One task should be the unpermuted vanilla set.
         permutation_seeds = np.arange(min_seed, max_seed, step=1)
         dataloaders = [
-            DataLoader(get_permuted_mnist_dataset(seed=ps)) for ps in permutation_seeds
+            DataLoader(
+                dataset=get_permuted_mnist_dataset(seed=ps),
+                batch_size=batch_size,
+                shuffle=True,
+            )
+            for ps in permutation_seeds
         ]
-        dataloaders.append(DataLoader(vanilla_mnist_dataset))
+        dataloaders.append(
+            DataLoader(vanilla_mnist_dataset, batch_size=batch_size, shuffle=True)
+        )
 
     elif key == "smnist":
         dataloaders = [
             DataLoader(
                 get_split_mnist_dataset(
                     mnist_dataset=vanilla_mnist_dataset, classes=classes
-                )
+                ),
+                batch_size=batch_size,
+                shuffle=True,
             )
             for classes in classes_list
         ]
