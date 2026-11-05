@@ -21,12 +21,6 @@ def generate_argparser() -> argparse.ArgumentParser:
     parser.add_argument("--data", "-d", default="./data", type=str)
     parser.add_argument("--downsample", default=None, type=int)
     parser.add_argument("--rseed", default=42, type=int)
-    parser.add_argument(
-        "--ptasks",
-        default=None,
-        type=int,
-        help="Number of permutated MNIST tasks we want.",
-    )
 
     parser.add_argument(
         "--ewc", action="store_true", help="Run EWC for selected datasets."
@@ -38,9 +32,11 @@ def generate_argparser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--vcl", action="store_true", help="Run VCL for selected datasets."
     )
+
     parser.add_argument(
         "--vogn", action="store_true", help="Run VOGN for selected datasets."
     )
+
     parser.add_argument(
         "--smnist",
         action="store_true",
@@ -50,6 +46,12 @@ def generate_argparser() -> argparse.ArgumentParser:
         "--pmnist",
         action="store_true",
         help="Run CL task for Permuted MNIST datasets.",
+    )
+    parser.add_argument(
+        "--ptasks",
+        default=None,
+        type=int,
+        help="Number of permutated MNIST tasks we want.",
     )
 
     return parser
