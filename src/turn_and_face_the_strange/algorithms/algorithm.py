@@ -8,7 +8,9 @@ from torch.utils.data import DataLoader
 class Algorithm(ABC):
     """Base class for algorithms."""
 
-    def __init__(self, model: nn.Module, dataloader_dict: dict[DataLoader]) -> None:
+    def __init__(
+        self, model: nn.Module, dataloader_dict: dict[int, DataLoader]
+    ) -> None:
         """Initialization function for algorithms. All of our algorithms are structured the same basic way—
         they get (a) a model and (b) a list of dataloaders, one dataloader per task.
 
@@ -47,7 +49,7 @@ class Algorithm(ABC):
 class VariationalAlgorithm(Algorithm, ABC):
     """Base class for variational algorithms that define a distribution over parameters."""
 
-    def __init__(self, model, dataloader_dict):
+    def __init__(self, model: nn.Module, dataloader_dict: dict[int, DataLoader]):
         super().__init__(model, dataloader_dict)
         self._initialize_distribution()
 
