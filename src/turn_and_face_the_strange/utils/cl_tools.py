@@ -18,6 +18,7 @@ def generate_argparser() -> argparse.ArgumentParser:
         description="Main function for running the pipeline."
     )
     parser.add_argument("--data", "-d", default="./data", type=str)
+    parser.add_argument("--downsample", default=None, type=int)
     parser.add_argument("--rseed", default=42, type=int)
     parser.add_argument(
         "--ptasks",

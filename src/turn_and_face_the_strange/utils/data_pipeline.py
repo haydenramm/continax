@@ -140,9 +140,41 @@ def inspect_split_loader():
 #####################
 
 
+def correct_transform(transform, *, downsample_size: int):
+    """Adjusts transform for each dataset if a downsampling operation is requested.
+
+    @param  transform:       Original transform without downsampling.
+    @param  downsample_size: The size we want the image to be after downsampling.
+    @return transform:       Corrected transform.
+
+    Example:
+        >>> transform = torchvision.transforms.ToTensor() # this produces 28 x 28 image tensors from MNIST
+
+        >>> transform = correct_transform(transform, 14) # now the images will be 14 x 14
+
+    """
+    if downsample_size > 28:
+        raise ValueError(
+            "Error: provided downsample size that is larger than original MNIST image dimension."
+        )
+    elif downsample_size != int(downsample_size):
+        raise ValueError("Error: downsample size must be integer.")
+    else:
+        transform = torchvision.transforms.Compose(
+            [
+                transform,
+                torchvision.transforms.Resize((downsample_size, downsample_size)),
+            ]
+        )
+        return transform
+
+
 # ---------------------------- #
 def get_vanilla_mnist_dataset(
-    data_path: str | os.PathLike = "../data", train: bool = True
+    data_path: str | os.PathLike = "../data",
+    *,
+    train: bool = True,
+    downsample_size: int | None = None,
 ) -> Dataset:
     """Return the normal "vanilla" MNIST dataset, where the images have only been transformed into tensors.
 
@@ -150,6 +182,10 @@ def get_vanilla_mnist_dataset(
     @param train:            Boolean variable. If set to true, then the train dataset is downloaded. Else, the validation set.
     @return vanilla_dataset: Dataset object containing either the MNIST train or validation set.
     """
+
+    transform = torchvision.transforms.ToTensor()
+    if downsample_size is not None:
+        transform = correct_transform(transform, downsample_size=downsample_size)
 
     vanilla_dataset = MNIST(
         root=data_path,
@@ -163,7 +199,11 @@ def get_vanilla_mnist_dataset(
 
 # ---------------------------- #
 def get_permuted_mnist_dataset(
-    data_path: str | os.PathLike = "../data", train: bool = True, seed: int = 42
+    data_path: str | os.PathLike = "../data",
+    *,
+    train: bool = True,
+    seed: int = 42,
+    downsample_size: int | None = None,
 ) -> Dataset:
     """Returns a permuted copy of the MNIST dataset, where the random permutation is governed by the seed supplied.
 
@@ -173,26 +213,44 @@ def get_permuted_mnist_dataset(
     @return vanilla_dataset: Dataset object containing either the MNIST train or validation set.
     """
 
-    permuted_dataset = MNIST(
-        root=data_path,
-        train=train,
-        download=True,
-        transform=torchvision.transforms.Compose(
-            [torchvision.transforms.ToTensor(), PermuteTransform(seed=seed)]
-        ),
+    transform = torchvision.transforms.Compose(
+        [torchvision.transforms.ToTensor(), PermuteTransform(seed=seed)]
+    )
+    if downsample_size is not None:
+        transform = correct_transform(transform, downsample_size=downsample_size)
+
+    permuted_dataset = (
+        MNIST(root=data_path, train=train, download=True, transform=transform),
     )
 
     return permuted_dataset
 
 
 # ---------------------------- #
-def get_split_mnist_dataset(mnist_dataset: Dataset, classes: list[int]) -> Dataset:
+def get_split_mnist_dataset(
+    data_path: str | os.PathLike = "../data",
+    *,
+    train: bool = True,
+    classes: list[int],
+    downsample_size: int | None = None,
+) -> Dataset:
     """Extracts digits from specified classes from MNIST as a subset.
 
     @param mnist_dataset:   The vanilla MNIST dataset from which we want to extract digits of specific classes.
     @param classes:         List of integers specifying which digit classes we want to extract from MNIST.
     @return classes_subset: Subset object containing digits from the specified class.
     """
+
+    transform = torchvision.transforms.ToTensor()
+    if downsample_size is not None:
+        transform = correct_transform(transform, downsample_size=downsample_size)
+
+    mnist_dataset = MNIST(
+        root=data_path,
+        train=train,
+        download=True,
+        transform=transform,
+    )
     label_mask = torch.isin(mnist_dataset.targets, torch.tensor(classes))
     indices = torch.tensor([i for (i, x) in enumerate(label_mask) if x])
     classes_subset = Subset(dataset=mnist_dataset, indices=indices)
@@ -208,16 +266,18 @@ def get_dataloaders_dict(
     classes_list: list[list[int]] | None = None,
     seed: int = 42,
     ptasks: int | None = None,
+    downsample_size: int | None = None,
 ) -> dict[DataLoader]:
     """Produces a dictionary of dataloaders, which each dataloader corresponding to a separate task in the CL regime.
 
-    @param key:          Specifies which dataset (permuted or split MNIST) we are interested in.
-    @param batch_size:   Size of the SGD batch for the DataLoader object.
-    @param data_path:    Path where the data will be stored.
-    @param classes_list: For permuted MNIST, this is a list of list of integers. Each item in the list
-                         is a list of class labels that will appear in a specific task.
-    @param seed:         Seed for generating random permutations of the MNIST set, if pmnist is selected.
-    @param ptasks:       Number of permutation tasks if the user requests the permutation dataset.
+    @param key:             Specifies which dataset (permuted or split MNIST) we are interested in.
+    @param batch_size:      Size of the SGD batch for the DataLoader object.
+    @param data_path:       Path where the data will be stored.
+    @param classes_list:    For permuted MNIST, this is a list of list of integers. Each item in the list
+                            is a list of class labels that will appear in a specific task.
+    @param seed:            Seed for generating random permutations of the MNIST set, if pmnist is selected.
+    @param ptasks:          Number of permutation tasks if the user requests the permutation dataset.
+    @param downsample_size: Post-downsizing image dimension of mnist.
     """
 
     vanilla_mnist_dataset = get_vanilla_mnist_dataset(data_path)
@@ -235,7 +295,9 @@ def get_dataloaders_dict(
         permutation_seeds = np.arange(min_seed, max_seed, step=1)
         dataloaders = [
             DataLoader(
-                dataset=get_permuted_mnist_dataset(seed=ps),
+                dataset=get_permuted_mnist_dataset(
+                    seed=ps, downsample_size=downsample_size
+                ),
                 batch_size=batch_size,
                 shuffle=True,
             )
@@ -249,7 +311,9 @@ def get_dataloaders_dict(
         dataloaders = [
             DataLoader(
                 get_split_mnist_dataset(
-                    mnist_dataset=vanilla_mnist_dataset, classes=classes
+                    mnist_dataset=vanilla_mnist_dataset,
+                    classes=classes,
+                    downsample_size=downsample_size,
                 ),
                 batch_size=batch_size,
                 shuffle=True,

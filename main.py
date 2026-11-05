@@ -85,13 +85,15 @@ def main():
     if args.pmnist:
         key = "pmnist"
         dataloaders_dict = get_dataloaders_dict(
-            key, ptasks=args.ptasks, seed=args.rseed
+            key, ptasks=args.ptasks, seed=args.rseed, downsample_size=args.downsample
         )
         select_and_run_algorithms(args, dataloaders_dict, d, device)
 
     if args.smnist:
         key = "smnist"
-        dataloaders_dict = get_dataloaders_dict(key, indices=d["INDICES"])
+        dataloaders_dict = get_dataloaders_dict(
+            key, indices=d["INDICES"], downsample_size=args.downsample
+        )
         select_and_run_algorithms(args, dataloaders_dict, d, device)
 
 
