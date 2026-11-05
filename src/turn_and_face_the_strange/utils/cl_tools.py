@@ -15,15 +15,16 @@ def generate_argparser() -> argparse.ArgumentParser:
     """
 
     parser = argparse.ArgumentParser(
-        description="Main function for running the pipeline."
+        description="Main function for running the continual learning pipeline."
     )
+
     parser.add_argument("--data", "-d", default="./data", type=str)
     parser.add_argument("--downsample", default=None, type=int)
     parser.add_argument("--rseed", default=42, type=int)
     parser.add_argument(
         "--ptasks",
         default=None,
-        type=int | None,
+        type=int,
         help="Number of permutated MNIST tasks we want.",
     )
 
@@ -31,7 +32,7 @@ def generate_argparser() -> argparse.ArgumentParser:
         "--ewc", action="store_true", help="Run EWC for selected datasets."
     )
     parser.add_argument(
-        "--ewc-lamda", default=None, type=int | None, help="Hyperparameter for EWC."
+        "--ewc-lamda", default=None, type=int, help="Hyperparameter for EWC."
     )
 
     parser.add_argument(
@@ -50,6 +51,8 @@ def generate_argparser() -> argparse.ArgumentParser:
         action="store_true",
         help="Run CL task for Permuted MNIST datasets.",
     )
+
+    return parser
 
 
 def load_configuration(config_path: str | os.PathLike = "./config") -> dict:
