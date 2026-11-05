@@ -24,6 +24,8 @@ ALGORITHM_DICT: dict[str, Algorithm] = {
 def seed_everything(seed: int):
     # Make everything reproducible
     torch.manual_seed(seed)
+    torch.cuda.random.seed(seed)
+    torch.cuda.random.seed_all(seed)
     np.random.seed(seed)
 
 
