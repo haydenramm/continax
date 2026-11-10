@@ -8,3 +8,5 @@
 
 # Don't want to upload MNIST to github, or similar
 data
+
+scripts/jax_*
