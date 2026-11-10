@@ -107,7 +107,7 @@ class GEM(Algorithm):
         n_epochs: int,
         dataloader: DataLoader,
         task_idx: int,
-        device: torch.Device,
+        device,
     ):
         optimizer = SGD(params=self.model.parameters())
         for epoch in range(1, n_epochs):
