@@ -258,7 +258,7 @@ def get_split_mnist_dataset(
 
 
 # ---------------------------- #
-def get_dataloaders_dict(
+def get_dataloader_dict(
     key,
     *,
     batch_size: int,
@@ -293,7 +293,7 @@ def get_dataloaders_dict(
         min_seed = seed
         max_seed = seed + (ptasks - 1)  # One task should be the unpermuted vanilla set.
         permutation_seeds = np.arange(min_seed, max_seed, step=1)
-        dataloaders = [
+        dataloaders_list = [
             DataLoader(
                 dataset=get_permuted_mnist_dataset(
                     seed=ps, downsample_size=downsample_size
@@ -303,12 +303,12 @@ def get_dataloaders_dict(
             )
             for ps in permutation_seeds
         ]
-        dataloaders.append(
+        dataloaders_list.append(
             DataLoader(vanilla_mnist_dataset, batch_size=batch_size, shuffle=True)
         )
 
     elif key == "smnist":
-        dataloaders = [
+        dataloaders_list = [
             DataLoader(
                 get_split_mnist_dataset(
                     mnist_dataset=vanilla_mnist_dataset,
@@ -324,7 +324,7 @@ def get_dataloaders_dict(
     else:
         raise ValueError(f"Unknown key for dataset selection: {key}.")
 
-    dataloaders_dict = {i: dataloader for i, dataloader in enumerate(dataloaders)}
+    dataloaders_dict = {i: dataloader for i, dataloader in enumerate(dataloaders_list)}
 
     return dataloaders_dict
 

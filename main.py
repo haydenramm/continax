@@ -12,7 +12,7 @@ from turn_and_face_the_strange.utils.cl_tools import (
     generate_argparser,
     load_configuration,
 )
-from turn_and_face_the_strange.utils.data_pipeline import get_dataloaders_dict
+from turn_and_face_the_strange.utils.data_pipeline import get_dataloader_dict
 
 ALGORITHM_DICT: dict[str, Algorithm] = {
     "EWC": EWC,
@@ -31,13 +31,13 @@ def seed_everything(seed: int):
 
 
 def run_algorithm(
-    dataloaders: list[DataLoader], device, d: dict, algorithm_key: str, **kwargs
+    dataloader_dict: list[DataLoader], device, d: dict, algorithm_key: str, **kwargs
 ) -> None:
     """Runs EWC training regimen for split + permuted MNIST.
 
-    @param dataloaders: List of dataloader objects for the continual learning tasks
-    @param device:      Device onto which we cast data.
-    @param d:           Dictionary of configuration information.
+    @param dataloader_dict: Dictionary of dataloader objects for the continual learning tasks
+    @param device:          Device onto which we cast data.
+    @param d:               Dictionary of configuration information.
     """
 
     # Initialize MLP model
@@ -47,8 +47,10 @@ def run_algorithm(
 
     algorithm = ALGORITHM_DICT[algorithm_key]
 
-    algorithm = algorithm(model=my_model, dataloaders=dataloaders, **kwargs)
-    algorithm.run_continual_learning_loop(epochs_per_task=d["EPOCHS_PER_TASK"])
+    algorithm = algorithm(model=my_model, dataloader_dict=dataloader_dict, **kwargs)
+    algorithm.run_continual_learning_loop(
+        epochs_per_task=d["EPOCHS_PER_TASK"], device=device
+    )
 
 
 def select_and_run_algorithms(args, dataloaders, d, device):
@@ -59,7 +61,7 @@ def select_and_run_algorithms(args, dataloaders, d, device):
         if lamda is None:
             raise ValueError("Error: no value of lamda specified for EWC.")
         run_algorithm(
-            dataloaders=dataloaders,
+            dataloader_dict=dataloader_dict,
             device=device,
             d=d,
             algorithm_key="EWC",
@@ -68,7 +70,14 @@ def select_and_run_algorithms(args, dataloaders, d, device):
 
     if args.vcl:
         print("Running VCL ...")
-        run_algorithm(dataloaders=dataloaders, device=device, d=d, algorithm_key="VCL")
+        run_algorithm(
+            dataloader_dict=dataloader_dict,
+            device=device,
+            d=d,
+            algorithm_key="VCL",
+            coreset_number=args.coresetnumber,
+            coreset_fraction=args.coresetfraction,
+        )
 
     if args.vogn:
         print("Running VOGN ...")
