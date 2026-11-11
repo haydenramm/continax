@@ -31,7 +31,7 @@ class VCL(VariationalAlgorithm):
         @lr:                     Learning rate for descent on mu and sigma (note: **NOT** the model parameters.)
         @param coreset_fraction: Fraction of the dataset that will be left in the coreset.
         """
-        super().__init__(model=model, dataloaders=dataloader_dict)
+        super().__init__(model=model, dataloader_dict=dataloader_dict)
 
         self.lr = lr
         self.coreset_fraction = coreset_fraction
@@ -79,7 +79,7 @@ class VCL(VariationalAlgorithm):
         @param loss: The total loss (ce + kld) for the batch.
         """
 
-        # Calculate gradient wrt mu and sigma and then do gradient descent.
+        # Calculate gradient wrt mu and sigma and then do stochastic gradient descent.
         for i, _ in enumerate(self.model.parameters()):
             dL_dmu = torch.autograd.grad(loss, self.mus[i])
             dL_dv = torch.autograd.grad(loss, self.vs[i])
@@ -155,7 +155,9 @@ class VCL(VariationalAlgorithm):
         concatenated_loader = DataLoader(concatenated_dataset, batch_size=batch_size)
         return concatenated_loader
 
-    def _parition_loader(self, dataloader: DataLoader) -> tuple[DataLoader, DataLoader]:
+    def _partition_loader(
+        self, dataloader: DataLoader
+    ) -> tuple[DataLoader, DataLoader]:
         r"""Partitions a dataloader into two parts:
 
         D_t -> C' + D_t \ C' = C' + D_t_minus_coreset

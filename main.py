@@ -45,7 +45,7 @@ def run_algorithm(
     my_model = MLP()
     my_model.to(device=device)
 
-    algorithm = ALGORITHM_DICT[algorithm_key]
+    algorithm: Algorithm = ALGORITHM_DICT[algorithm_key]
 
     algorithm = algorithm(model=my_model, dataloader_dict=dataloader_dict, **kwargs)
     algorithm.run_continual_learning_loop(
@@ -53,7 +53,7 @@ def run_algorithm(
     )
 
 
-def select_and_run_algorithms(args, dataloaders, d, device):
+def select_and_run_algorithms(args, dataloader_dict, d, device):
 
     if args.ewc:
         print("Running EWC ...")
@@ -104,17 +104,24 @@ def main():
 
     if args.pmnist:
         key = "pmnist"
-        dataloaders_dict = get_dataloaders_dict(
-            key, ptasks=args.ptasks, seed=args.rseed, downsample_size=args.downsample
+        dataloader_dict = get_dataloader_dict(
+            key,
+            batch_size=args.batchsize,
+            ptasks=args.ptasks,
+            seed=args.rseed,
+            downsample_size=args.downsample,
         )
-        select_and_run_algorithms(args, dataloaders_dict, d, device)
+        select_and_run_algorithms(args, dataloader_dict, d, device)
 
     if args.smnist:
         key = "smnist"
-        dataloaders_dict = get_dataloaders_dict(
-            key, indices=d["INDICES"], downsample_size=args.downsample
+        dataloader_dict = get_dataloader_dict(
+            key,
+            batch_size=args.batchsize,
+            indices=d["INDICES"],
+            downsample_size=args.downsample,
         )
-        select_and_run_algorithms(args, dataloaders_dict, d, device)
+        select_and_run_algorithms(args, dataloader_dict, d, device)
 
 
 if __name__ == "__main__":
