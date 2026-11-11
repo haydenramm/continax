@@ -107,12 +107,8 @@ def visualize_pipeline() -> None:
     vanilla_train_set = get_vanilla_mnist_dataset()
     permuted_train_set = get_permuted_mnist_dataset()
     permuted_train_set_1 = get_permuted_mnist_dataset(seed=43)
-    zeros_ones_train_set = get_split_mnist_dataset(
-        mnist_dataset=vanilla_train_set, indices=[0, 1]
-    )
-    ones_threes_train_set = get_split_mnist_dataset(
-        mnist_dataset=vanilla_train_set, indices=[1, 3]
-    )
+    zeros_ones_train_set = get_split_mnist_dataset(indices=[0, 1])
+    ones_threes_train_set = get_split_mnist_dataset(indices=[1, 3])
 
     visualize_permutation()
     visualize_dataset(dataset=vanilla_train_set, dataset_name="MNIST")
@@ -311,7 +307,6 @@ def get_dataloader_dict(
         dataloaders_list = [
             DataLoader(
                 get_split_mnist_dataset(
-                    mnist_dataset=vanilla_mnist_dataset,
                     classes=classes,
                     downsample_size=downsample_size,
                 ),
