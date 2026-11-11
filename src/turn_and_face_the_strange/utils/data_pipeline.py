@@ -136,38 +136,9 @@ def inspect_split_loader():
 #####################
 
 
-def correct_transform(transform, *, downsample_size: int):
-    """Adjusts transform for each dataset if a downsampling operation is requested.
-
-    @param  transform:       Original transform without downsampling.
-    @param  downsample_size: The size we want the image to be after downsampling.
-    @return transform:       Corrected transform.
-
-    Example:
-        >>> transform = torchvision.transforms.ToTensor() # this produces 28 x 28 image tensors from MNIST
-
-        >>> transform = correct_transform(transform, 14) # now the images will be 14 x 14
-
-    """
-    if downsample_size > 28:
-        raise ValueError(
-            "Error: provided downsample size that is larger than original MNIST image dimension."
-        )
-    elif downsample_size != int(downsample_size):
-        raise ValueError("Error: downsample size must be integer.")
-    else:
-        transform = torchvision.transforms.Compose(
-            [
-                transform,
-                torchvision.transforms.Resize((downsample_size, downsample_size)),
-            ]
-        )
-        return transform
-
-
 # ---------------------------- #
 def get_vanilla_mnist_dataset(
-    data_path: str | os.PathLike = "../data",
+    data_path: str | os.PathLike = "./data",
     *,
     train: bool = True,
     downsample_size: int | None = None,
@@ -181,21 +152,27 @@ def get_vanilla_mnist_dataset(
 
     transform = torchvision.transforms.ToTensor()
     if downsample_size is not None:
-        transform = correct_transform(transform, downsample_size=downsample_size)
+        transform = torchvision.transforms.Compose(
+            [
+                torchvision.transforms.ToTensor(),
+                torchvision.transforms.Resize((downsample_size, downsample_size)),
+            ]
+        )
 
     vanilla_dataset = MNIST(
         root=data_path,
         train=train,
         download=True,
-        transform=torchvision.transforms.ToTensor(),
+        transform=transform,
     )
+    assert len(vanilla_dataset) == 60000
 
     return vanilla_dataset
 
 
 # ---------------------------- #
 def get_permuted_mnist_dataset(
-    data_path: str | os.PathLike = "../data",
+    data_path: str | os.PathLike = "./data",
     *,
     train: bool = True,
     seed: int = 42,
@@ -213,18 +190,27 @@ def get_permuted_mnist_dataset(
         [torchvision.transforms.ToTensor(), PermuteTransform(seed=seed)]
     )
     if downsample_size is not None:
-        transform = correct_transform(transform, downsample_size=downsample_size)
+        print(f"Downsampling data  to {downsample_size}...")
+        transform = torchvision.transforms.Compose(
+            [
+                torchvision.transforms.ToTensor(),
+                torchvision.transforms.Resize((downsample_size, downsample_size)),
+                PermuteTransform(seed=seed),
+            ]
+        )
 
-    permuted_dataset = (
-        MNIST(root=data_path, train=train, download=True, transform=transform),
+    permuted_dataset = MNIST(
+        root=data_path, train=train, download=True, transform=transform
     )
+
+    # assert len(permuted_dataset) == 60000
 
     return permuted_dataset
 
 
 # ---------------------------- #
 def get_split_mnist_dataset(
-    data_path: str | os.PathLike = "../data",
+    data_path: str | os.PathLike = "./data",
     *,
     train: bool = True,
     classes: list[int],
@@ -239,7 +225,13 @@ def get_split_mnist_dataset(
 
     transform = torchvision.transforms.ToTensor()
     if downsample_size is not None:
-        transform = correct_transform(transform, downsample_size=downsample_size)
+        print(f"Downsampling data  to {downsample_size}...")
+        transform = torchvision.transforms.Compose(
+            [
+                torchvision.transforms.ToTensor(),
+                torchvision.transforms.Resize((downsample_size, downsample_size)),
+            ]
+        )
 
     mnist_dataset = MNIST(
         root=data_path,
