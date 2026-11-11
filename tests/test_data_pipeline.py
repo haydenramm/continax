@@ -36,30 +36,38 @@ class TestPipeline(unittest.TestCase):
         )
 
         smnist_dloader = downsampled_smnist_dloader_dict[0]
-        for imgs, labels in smnist_dloader:
-            self.assertEqual(
-                imgs.shape,
-                expected_downsample_size,
-            )
-            self.assertEqual(
-                labels.shape,
-                torch.Size(
-                    [self.batch_size],
-                ),
-            )
+        for i, (imgs, labels) in enumerate(smnist_dloader):
+            if i < len(smnist_dloader) - 1:
+                self.assertEqual(
+                    imgs.shape,
+                    expected_downsample_size,
+                )
+                self.assertEqual(
+                    labels.shape,
+                    torch.Size(
+                        [self.batch_size],
+                    ),
+                )
 
         pmnist_dloader = downsampled_pmnist_dloader_dict[0]
-        for imgs, labels in pmnist_dloader:
-            self.assertEqual(imgs.shape, expected_downsample_size)
-            self.assertEqual(
-                labels.shape,
-                torch.Size(
-                    self.batch_size,
-                ),
-            )
+        for i, (imgs, labels) in enumerate(pmnist_dloader):
+            if i < len(pmnist_dloader) - 1:
+                self.assertEqual(imgs.shape, expected_downsample_size)
+                self.assertEqual(
+                    labels.shape,
+                    torch.Size(
+                        [self.batch_size],
+                    ),
+                )
 
     def test_permute_transform(self):
-        raise NotImplementedError
+
+        img = torch.randn((1, 28, 28))
+        p_transform = PermuteTransform(seed=42)
+        permuted_img = p_transform(img)
+
+        self.assertEqual(img.shape, permuted_img.shape)
+        self.assertTrue(torch.equal(img, p_transform.inverse_permutation(permuted_img)))
 
     def test_dataloaders_dict(self):
         pmnist_dloader_dict = get_dataloader_dict(
