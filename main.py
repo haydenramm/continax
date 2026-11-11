@@ -14,6 +14,8 @@ from turn_and_face_the_strange.utils.cl_tools import (
 )
 from turn_and_face_the_strange.utils.data_pipeline import get_dataloader_dict
 
+torch.use_deterministic_algorithms(True)
+
 ALGORITHM_DICT: dict[str, Algorithm] = {
     "EWC": EWC,
     "VOGN": VOGN,
