@@ -71,7 +71,9 @@ class VCL(VariationalAlgorithm):
         @param addition: Dataloader object containing additional data from new task
                          to be added to the coreset.
         """
-        self.coreset = DataLoader(ConcatDataset(self.coreset.dataset, addition.dataset))
+        self.coreset = DataLoader(
+            ConcatDataset([self.coreset.dataset, addition.dataset])
+        )
 
     def _update_dist_params(self, loss: torch.Tensor) -> None:
         """Updates the mean and variance of parameters for the distribution.
