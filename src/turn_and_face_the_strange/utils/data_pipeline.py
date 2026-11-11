@@ -48,6 +48,15 @@ class PermuteTransform:
         sample = sample.view(-1, 28, 28)
         return sample
 
+    def inverse_permutation(self, permuted_image):
+        inv = torch.empty_like(self.permutation)
+        inv[self.permutation] = torch.arange(
+            self.permutation.size(0), device=self.permutation.device
+        )
+        img = permuted_image.view(-1)[inv]
+        img = img.view(-1, self.img_size, self.img_size)
+        return img
+
 
 ######################################
 # Utilities for visualizing the data #
