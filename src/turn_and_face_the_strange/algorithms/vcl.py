@@ -46,6 +46,8 @@ class VCL(VariationalAlgorithm):
         # Initialize empty coreset
         self.coreset = None
 
+        self._initialize_distribution()
+
     def _initialize_distribution(self) -> None:
         """Initialize distribution to Gaussian with 0 mean and unit variance."""
 
