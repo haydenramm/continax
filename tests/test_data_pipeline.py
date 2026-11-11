@@ -1,0 +1,102 @@
+import json
+import unittest
+
+from turn_and_face_the_strange.utils.data_pipeline import *
+
+
+class TestPipeline(unittest.TestCase):
+    def setUp(self):
+
+        with open("./config/configuration.json", "r") as f:
+            self.d = json.load(f)
+
+        self.vanilla_mnist = get_vanilla_mnist_dataset()
+        self.batch_size = 256
+        self.downsample_size = 14
+
+        return super().setUp()
+
+    def test_downsample_transform(self):
+        downsampled_pmnist_dloader_dict = get_dataloader_dict(
+            key="pmnist",
+            ptasks=1,
+            batch_size=self.batch_size,
+            downsample_size=self.downsample_size,
+        )
+
+        downsampled_smnist_dloader_dict = get_dataloader_dict(
+            key="smnist",
+            classes_list=self.d["INDICES"],
+            batch_size=self.batch_size,
+            downsample_size=self.downsample_size,
+        )
+
+        expected_downsample_size = torch.Size(
+            [self.batch_size, 1, self.downsample_size, self.downsample_size]
+        )
+
+        smnist_dloader = downsampled_smnist_dloader_dict[0]
+        for imgs, labels in smnist_dloader:
+            self.assertEqual(
+                imgs.shape,
+                expected_downsample_size,
+            )
+            self.assertEqual(
+                labels.shape,
+                torch.Size(
+                    [self.batch_size],
+                ),
+            )
+
+        pmnist_dloader = downsampled_pmnist_dloader_dict[0]
+        for imgs, labels in pmnist_dloader:
+            self.assertEqual(imgs.shape, expected_downsample_size)
+            self.assertEqual(
+                labels.shape,
+                torch.Size(
+                    self.batch_size,
+                ),
+            )
+
+    def test_permute_transform(self):
+        raise NotImplementedError
+
+    def test_dataloaders_dict(self):
+        pmnist_dloader_dict = get_dataloader_dict(
+            key="pmnist", batch_size=self.batch_size, ptasks=3
+        )
+
+        classes_list = self.d["INDICES"]
+        self.assertIsInstance(classes_list, list)
+
+        smnist_dloader_dict = get_dataloader_dict(
+            key="smnist", batch_size=self.batch_size, classes_list=classes_list
+        )
+
+        self.assertIsInstance(smnist_dloader_dict, dict)
+        self.assertIsInstance(pmnist_dloader_dict, dict)
+        self.assertEqual(len(pmnist_dloader_dict), 3)
+        self.assertEqual(len(smnist_dloader_dict), 5)
+
+        for i, dloader in pmnist_dloader_dict.items():
+            self.assertIsInstance(dloader, DataLoader)
+            self.assertIsInstance(i, int)
+            self.assertIsInstance(dloader.dataset, Dataset)
+            self.assertEqual(len(dloader.dataset), 60000)
+            self.assertEqual(len(dloader), np.ceil(60000 / self.batch_size))
+
+        for i, dloader in smnist_dloader_dict.items():
+            classes = classes_list[i]
+
+            label_mask = torch.isin(self.vanilla_mnist.targets, torch.tensor(classes))
+            indices = torch.tensor([i for (i, x) in enumerate(label_mask) if x])
+
+            self.assertIsInstance(dloader, DataLoader)
+            self.assertIsInstance(i, int)
+            self.assertIsInstance(dloader.dataset, Dataset)
+            self.assertEqual(len(dloader.dataset), len(indices))
+            self.assertEqual(len(dloader), np.ceil(len(indices) / self.batch_size))
+
+
+if __name__ == "__main__":
+    unittest.main()
