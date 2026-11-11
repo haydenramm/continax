@@ -20,8 +20,9 @@ class VCL(VariationalAlgorithm):
         self,
         model: nn.Module,
         dataloader_dict: dict[DataLoader],
-        lr: float,
-        coreset_fraction: float,
+        lr: float = 1e-3,
+        coreset_number: int | None = None,
+        coreset_fraction: float | None = None,
     ):
         """Initialization function for VCL algorithm.
 
@@ -34,6 +35,12 @@ class VCL(VariationalAlgorithm):
 
         self.lr = lr
         self.coreset_fraction = coreset_fraction
+        self.coreset_number = coreset_number
+
+        if coreset_fraction is None and coreset_number is None:
+            raise ValueError(
+                "Error: must specify coreset size as either a fraction of the dataset or in absolute terms."
+            )
 
         # Initialize empty coreset
         self.coreset = None
@@ -158,9 +165,21 @@ class VCL(VariationalAlgorithm):
         """
 
         full_dataset = dataloader.dataset
+
+        fraction = (
+            self.coreset_fraction
+            if self.coreset_fraction is not None
+            else self.coreset_number / len(full_dataset)
+        )
+
+        if not 0 < fraction < 1:
+            raise ValueError(
+                f"Error: fraction must be value between 0 and 1, got {fraction}"
+            )
+
         d_t_minus_coreset_dataset, coreset_addition_dataset = random_split(
             dataset=full_dataset,
-            lengths=[1 - self.coreset_fraction, self.coreset_fraction],
+            lengths=[1 - fraction, fraction],
         )
 
         return DataLoader(d_t_minus_coreset_dataset), DataLoader(
@@ -174,7 +193,7 @@ class VCL(VariationalAlgorithm):
         @param device:          Device onto which we cast data (images, labels)
         """
         for i, d_loader in self.dataloader_dict.items():
-            d_t_minus_coreset, coreset_addition = self._parition_loader(d_loader)
+            d_t_minus_coreset, coreset_addition = self._partition_loader(d_loader)
 
             d_loader_prime = self._prep_data(
                 d_t_minus_coreset, batch_size=d_loader.batch_size
