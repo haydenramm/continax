@@ -7,7 +7,7 @@ import torch
 from torch.utils.data import DataLoader
 
 from turn_and_face_the_strange.algorithms import *
-from turn_and_face_the_strange.models.net import MLP
+from turn_and_face_the_strange.models.mlp import MLP
 from turn_and_face_the_strange.utils.cl_tools import (
     generate_argparser,
     load_configuration,
