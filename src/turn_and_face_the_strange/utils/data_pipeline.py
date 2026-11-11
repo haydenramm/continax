@@ -35,7 +35,7 @@ class PermuteTransform:
         self.seed = seed
         generator = torch.Generator()
         generator.manual_seed(int(self.seed))
-        self.permutation = torch.randperm(n=28 * 28, generator=generator)
+        self.permutation = torch.randperm(n=img_size * img_size, generator=generator)
 
         self.img_size = img_size
 
