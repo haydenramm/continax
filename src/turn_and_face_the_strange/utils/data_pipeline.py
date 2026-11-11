@@ -24,14 +24,20 @@ class PermuteTransform:
 
     """
 
-    def __init__(self, seed: int = 42):
+    def __init__(self, *, img_size: int = 28, seed: int = 42):
         """
         Initialization function for the Permutation Transform. Performs a fixed
         pseudorandom permutation on all images in a dataset, seeded.
 
-        @param seed: Pseudorandom seed value for the permutation.
+        @param img_size: Size of the image tensor. Defaults to 28 (MNIST)
+        @param seed:     Pseudorandom seed value for the permutation.
         """
         self.seed = seed
+        generator = torch.Generator()
+        generator.manual_seed(int(self.seed))
+        self.permutation = torch.randperm(n=28 * 28, generator=generator)
+
+        self.img_size = img_size
 
     def __call__(self, sample: torch.Tensor) -> torch.Tensor:
         """Performs permutation on a sample.
@@ -39,13 +45,11 @@ class PermuteTransform:
         @param sample:  Image tensor object drawn from the dataset.
         @return sample: Permuted image tensor.
         """
-        generator = torch.Generator()
-        generator.manual_seed(int(self.seed))
-        permutation = torch.randperm(n=28 * 28, generator=generator)
+
         sample = sample.view(
             -1,
-        )[permutation]
-        sample = sample.view(-1, 28, 28)
+        )[self.permutation]
+        sample = sample.view(-1, self.img_size, self.img_size)
         return sample
 
     def inverse_permutation(self, permuted_image):
@@ -97,7 +101,7 @@ def visualize_permutation(seed: int = 42) -> None:
     @param seed: Seed for pseudorandom permutation of the image.
     """
 
-    permute_transform = PermuteTransform(seed=seed)
+    permute_transform = PermuteTransform(img_size=28, seed=seed)
     img = torch.randn(size=(1, 28, 28))
     img_permuted = permute_transform(img)
 
@@ -199,12 +203,11 @@ def get_permuted_mnist_dataset(
         [torchvision.transforms.ToTensor(), PermuteTransform(seed=seed)]
     )
     if downsample_size is not None:
-        print(f"Downsampling data  to {downsample_size}...")
         transform = torchvision.transforms.Compose(
             [
-                torchvision.transforms.ToTensor(),
                 torchvision.transforms.Resize((downsample_size, downsample_size)),
-                PermuteTransform(seed=seed),
+                torchvision.transforms.ToTensor(),
+                PermuteTransform(img_size=downsample_size, seed=seed),
             ]
         )
 
@@ -234,7 +237,6 @@ def get_split_mnist_dataset(
 
     transform = torchvision.transforms.ToTensor()
     if downsample_size is not None:
-        print(f"Downsampling data  to {downsample_size}...")
         transform = torchvision.transforms.Compose(
             [
                 torchvision.transforms.ToTensor(),
@@ -277,7 +279,9 @@ def get_dataloader_dict(
     @param downsample_size: Post-downsizing image dimension of mnist.
     """
 
-    vanilla_mnist_dataset = get_vanilla_mnist_dataset(data_path)
+    vanilla_mnist_dataset = get_vanilla_mnist_dataset(
+        data_path, downsample_size=downsample_size
+    )
 
     if key == "pmnist":
         if ptasks is None:
