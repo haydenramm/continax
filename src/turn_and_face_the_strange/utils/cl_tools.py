@@ -57,7 +57,9 @@ def generate_argparser() -> argparse.ArgumentParser:
     return parser
 
 
-def load_configuration(config_path: str | os.PathLike = "./config") -> dict:
+def load_configuration(
+    config_path: str | os.PathLike = "./config/configuration.json",
+) -> dict:
     """Loads hyperparameter configuration from JSON file.
 
     @param config_path: Path to .JSON configuration file.
