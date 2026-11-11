@@ -6,7 +6,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-from turn_and_face_the_strange.algorithms import EWC, VCL, VOGN, Algorithm
+from turn_and_face_the_strange.algorithms import *
 from turn_and_face_the_strange.models.net import MLP
 from turn_and_face_the_strange.utils.cl_tools import (
     generate_argparser,
@@ -18,6 +18,7 @@ ALGORITHM_DICT: dict[str, Algorithm] = {
     "EWC": EWC,
     "VOGN": VOGN,
     "VCL": VCL,
+    "GEM": GEM,
 }
 
 
@@ -71,7 +72,15 @@ def select_and_run_algorithms(args, dataloaders, d, device):
 
     if args.vogn:
         print("Running VOGN ...")
-        run_algorithm(dataloaders=dataloaders, device=device, d=d, algorithm_key="VOGN")
+        run_algorithm(
+            dataloader_dict=dataloader_dict, device=device, d=d, algorithm_key="VOGN"
+        )
+
+    if args.gem:
+        print("Running GEM ...")
+        run_algorithm(
+            dataloader_dict=dataloader_dict, device=device, d=d, algorithm_key="GEM"
+        )
 
 
 # --------------------- #
