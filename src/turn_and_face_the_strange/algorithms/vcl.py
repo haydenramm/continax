@@ -20,6 +20,7 @@ class VCL(VariationalAlgorithm):
         self,
         model: nn.Module,
         dataloader_dict: dict[DataLoader],
+        *,
         lr: float = 1e-3,
         coreset_number: int | None = None,
         coreset_fraction: float | None = None,

@@ -30,6 +30,7 @@ class VOGN(VariationalAlgorithm):
         self,
         model: nn.Module,
         dataloader_dict: dict[DataLoader],
+        *,
         alpha: float = 1e-3,
         beta1: float = 0.9,
         beta2: float = 0.999,

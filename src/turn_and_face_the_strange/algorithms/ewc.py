@@ -15,7 +15,7 @@ from turn_and_face_the_strange.algorithms.algorithm import Algorithm
 
 class EWC(Algorithm):
     def __init__(
-        self, model: nn.Module, dataloader_dict: dict[DataLoader], lamda: float
+        self, model: nn.Module, dataloader_dict: dict[DataLoader], *, lamda: float
     ):
         """Initialization function for Elastic Weight Consolidation.
 
