@@ -8,6 +8,7 @@ matrix).
 import torch
 import torch.nn.functional as F
 from torch import nn
+from torch.func import functional_call
 from torch.utils.data import ConcatDataset, DataLoader, random_split
 
 from turn_and_face_the_strange.algorithms.algorithm import VariationalAlgorithm
@@ -53,19 +54,23 @@ class VCL(VariationalAlgorithm):
 
         # Initialize means and variances
         self.mus = [
-            torch.full_like(input=p.data, fill_value=0) for p in self.model.parameters()
+            torch.full_like(input=p.data, fill_value=0, requires_grad=True)
+            for p in self.model.parameters()
         ]
         self.vs = [
-            torch.full_like(input=p.data, fill_value=1) for p in self.model.parameters()
+            torch.full_like(input=p.data, fill_value=1, requires_grad=True)
+            for p in self.model.parameters()
         ]
 
         # Initialize cache; these will be used to keep track of distribution params from previous tasks
         # which we will use to calculate the KL divergence.
         self.mus_cached = [
-            torch.full_like(input=p.data, fill_value=0) for p in self.model.parameters()
+            torch.full_like(input=p.data, fill_value=0, requires_grad=True)
+            for p in self.model.parameters()
         ]
         self.vs_cached = [
-            torch.full_like(input=p.data, fill_value=1) for p in self.model.parameters()
+            torch.full_like(input=p.data, fill_value=1, requires_grad=True)
+            for p in self.model.parameters()
         ]
 
     def _update_coreset(self, addition: DataLoader) -> None:
@@ -104,22 +109,21 @@ class VCL(VariationalAlgorithm):
         ce = torch.tensor([0.0])
         for _ in range(self.mc_weight_sample_no):
             self._sample_network_weights()
-            logits = self.model(imgs)
+            logits = functional_call(self.model, self.params, imgs)
             ce += F.cross_entropy(logits, labels) * self.mc_weight_sample_no**-1
+
         return ce
 
     def _calculate_kld(self) -> torch.Tensor:
         """KL Divergence between the current distribution, q_t, and the distribution obtained
         after training on the previous task, q_t-1."""
 
-        kld = torch.tensor([0.0])
-        for i in range(len(self.model.parameters())):
-            kld += -0.5 * torch.sum(
-                1
-                + torch.log(self.vs[i] / self.vs_cached[i])
-                - self.vs[i] / self.vs_cached[i]
-                - ((self.mus[i] - self.mus_cached[i]) ** 2 / self.vs_cached[i])
-            )
+        kld = -0.5 * torch.sum(
+            1
+            + torch.log(self.vs / self.vs_cached)
+            - self.vs / self.vs_cached
+            - ((self.mus - self.mus_cached) ** 2 / self.vs_cached)
+        )
         return kld
 
     def _train_single_task(

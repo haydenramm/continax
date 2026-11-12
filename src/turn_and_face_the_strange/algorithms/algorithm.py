@@ -58,10 +58,14 @@ class VariationalAlgorithm(Algorithm, ABC):
 
         # Sample parameters from each layer via theta = mu + sigma * eps where
         # eps is drawn from a uniform Gaussian.
-        for i, p in enumerate(self.model.parameters()):
-            p_sample = self.mus[i] + torch.sqrt(self.vs[i]) * torch.randn_like(p.data)
-            assert p_sample.shape == p.data.shape
-            p.data = p_sample
+        self.params = {}
+        for i, (name, weight) in enumerate(self.model.parameters()):
+            sampled_param = self.mus[i] + torch.sqrt(self.vs[i]) * torch.randn_like(
+                self.vs[i]
+            )
+            self.params[name] = sampled_param
+            assert sampled_param.shape == weight.data.shape
+        self.model.load_state_dict(state_dict=self.params)
 
     @abstractmethod
     def _initialize_distribution(self) -> None:
