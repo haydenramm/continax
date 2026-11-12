@@ -67,13 +67,17 @@ class VariationalAlgorithm(Algorithm, ABC):
             assert sampled_param.shape == weight.data.shape
         self.model.load_state_dict(state_dict=self.params)
 
-    @abstractmethod
-    def _initialize_distribution(self) -> None:
-        """At startup, we want the distribution's parameters to be that of some specified PRIOR.
-
-        This is what we want to be called at startup.
-        """
-        raise NotImplementedError
+    def _initialize_distribution(self):
+        """We need m, mu, and sigma associated with each parameter. M is the biased estimate of the mean,
+        mu is the estimate of the mean after bias correction. Sigma is the variance."""
+        self.mus = {
+            n: torch.full_like(input=p.data, fill_value=0)
+            for n, p in self.model.named_parameters()
+        }
+        self.vs = {
+            n: torch.full_like(input=p.data, fill_value=1 / self.delta)
+            for n, p in self.model.named_parameters()
+        }
 
     @abstractmethod
     def _update_dist_params(self) -> None:

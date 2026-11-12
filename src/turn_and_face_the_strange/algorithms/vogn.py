@@ -71,20 +71,6 @@ class VOGN(VariationalAlgorithm):
         self.mc_samples = mc_samples
         self.delta = delta
 
-    def _initialize_distribution(self):
-        """We need m, mu, and sigma associated with each parameter. M is the biased estimate of the mean,
-        mu is the estimate of the mean after bias correction. Sigma is the variance."""
-        self.ms = [
-            torch.full_like(input=p.data, fill_value=0) for p in self.model.parameters()
-        ]
-        self.mus = [
-            torch.full_like(input=p.data, fill_value=0) for p in self.model.parameters()
-        ]
-        self.vs = [
-            torch.full_like(input=p.data, fill_value=1 / self.delta)
-            for p in self.model.parameters()
-        ]
-
     def _decay_alpha(self):
         """Schedule for decaying learning rate; here, we decay learning rate by a factor of 10 each time."""
         self.alpha = self.alpha / 10
@@ -96,6 +82,14 @@ class VOGN(VariationalAlgorithm):
         @param n_epochs: The total number of epochs over which descent will run.
         """
         self.tau = ((self.tau_final - self.tau_init) / n_epochs) * epoch + self.tau_init
+
+    def _initialize_distribution(self):
+        super()._initialize_distribution()
+
+        self.ms = {
+            n: torch.full_like(input=p.data, fill_value=0)
+            for n, p in self.model.named_parameters()
+        }
 
     def _get_gradients(
         self, batch_loss: torch.Tensor
@@ -194,3 +188,8 @@ class VOGN(VariationalAlgorithm):
 
             if epoch == 1 or epoch % 5 == 0:
                 print(f"Loss at epoch {epoch}, task {task_idx}: {epoch_loss}")
+
+    def run_continual_learning_loop(self, epochs_per_task, device):
+        super().run_continual_learning_loop(epochs_per_task, device)
+        self.model.mus = self.mus
+        self.model.vs = self.vs

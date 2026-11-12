@@ -53,25 +53,11 @@ class VCL(VariationalAlgorithm):
         """Initialize distribution to Gaussian with 0 mean and unit variance."""
 
         # Initialize means and variances
-        self.mus = [
-            torch.full_like(input=p.data, fill_value=0, requires_grad=True)
-            for p in self.model.parameters()
-        ]
-        self.vs = [
-            torch.full_like(input=p.data, fill_value=1, requires_grad=True)
-            for p in self.model.parameters()
-        ]
-
+        super()._initialize_distribution()
         # Initialize cache; these will be used to keep track of distribution params from previous tasks
         # which we will use to calculate the KL divergence.
-        self.mus_cached = [
-            torch.full_like(input=p.data, fill_value=0, requires_grad=True)
-            for p in self.model.parameters()
-        ]
-        self.vs_cached = [
-            torch.full_like(input=p.data, fill_value=1, requires_grad=True)
-            for p in self.model.parameters()
-        ]
+        self.mus_cached = self.mus
+        self.vs_cached = self.vs
 
     def _update_coreset(self, addition: DataLoader) -> None:
         """Updates the VCL coreset containing examples from previous datasets.
@@ -222,3 +208,6 @@ class VCL(VariationalAlgorithm):
 
             # Need to keep track of distribution parameters from previous task.
             self._update_parameter_cache()
+
+        self.model.mus = self.mus
+        self.model.vs = self.vs
