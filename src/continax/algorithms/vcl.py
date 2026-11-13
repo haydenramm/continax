@@ -5,13 +5,15 @@ In this implementation, we use a Mean Field Gaussian approximation (i.e. a Gauss
 matrix).
 """
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 from torch import nn
 from torch.func import functional_call
 from torch.utils.data import ConcatDataset, DataLoader, random_split
 
-from continax.algorithms.algorithm import VariationalAlgorithm
+from continax.algorithms import VariationalAlgorithm
+from continax.functional import softplus
 
 
 class VCL(VariationalAlgorithm):
@@ -53,11 +55,19 @@ class VCL(VariationalAlgorithm):
         """Initialize distribution to Gaussian with 0 mean and unit variance."""
 
         # Initialize means and variances
-        super()._initialize_distribution()
+        self.mus = {
+            n: torch.full_like(input=p.data, fill_value=0)
+            for n, p in self.model.named_parameters()
+        }
+
+        self.rhos = {
+            n: torch.full_like(input=p.data, fill_value=np.e - 1)
+            for n, p in self.model.named_parameters()
+        }
         # Initialize cache; these will be used to keep track of distribution params from previous tasks
         # which we will use to calculate the KL divergence.
         self.mus_cached = self.mus
-        self.vs_cached = self.vs
+        self.rhos_cached = self.rhos
 
     def _update_coreset(self, addition: DataLoader) -> None:
         """Updates the VCL coreset containing examples from previous datasets.
@@ -78,15 +88,15 @@ class VCL(VariationalAlgorithm):
         # Calculate gradient wrt mu and sigma and then do stochastic gradient descent.
         for i, _ in enumerate(self.model.parameters()):
             dL_dmu = torch.autograd.grad(loss, self.mus[i])
-            dL_dv = torch.autograd.grad(loss, self.vs[i])
+            dL_drho = torch.autograd.grad(loss, self.rhos[i])
 
             self.mus[i] -= self.lr * dL_dmu
-            self.vs[i] -= self.lr * dL_dv
+            self.rhos[i] -= self.lr * dL_drho
 
     def _update_parameter_cache(self):
         """At the end of each task, update the cache to store the present values of mu, sigma"""
         self.mus_cached = self.mus
-        self.vs_cached = self.vs
+        self.rhos_cached = self.rhos
 
     def _get_mc_cross_entropy_estimate(
         self, imgs: torch.Tensor, labels: torch.Tensor
@@ -106,9 +116,9 @@ class VCL(VariationalAlgorithm):
 
         kld = -0.5 * torch.sum(
             1
-            + torch.log(self.vs / self.vs_cached)
-            - self.vs / self.vs_cached
-            - ((self.mus - self.mus_cached) ** 2 / self.vs_cached)
+            + torch.log(softplus(self.rhos) / softplus(self.rhos_cached))
+            - softplus(self.rhos) / softplus(self.rhos_cached)
+            - ((self.mus - self.mus_cached) ** 2 / softplus(self.rhos_cached))
         )
         return kld
 
@@ -209,5 +219,6 @@ class VCL(VariationalAlgorithm):
             # Need to keep track of distribution parameters from previous task.
             self._update_parameter_cache()
 
+        # Pass distributional parameters to the models
         self.model.mus = self.mus
-        self.model.vs = self.vs
+        self.model.rhos = self.rhos
