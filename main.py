@@ -125,6 +125,8 @@ def main():
         )
         select_and_run_algorithms(args, dataloader_dict, d, device)
 
+    print("== Completed run ==")
+
 
 if __name__ == "__main__":
     main()
