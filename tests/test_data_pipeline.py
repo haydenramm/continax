@@ -105,6 +105,20 @@ class TestPipeline(unittest.TestCase):
             self.assertEqual(len(dloader.dataset), len(indices))
             self.assertEqual(len(dloader), np.ceil(len(indices) / self.batch_size))
 
+    def test_minmax(self):
+
+        permuted_set = get_permuted_mnist_dataset()
+        downsampled_permuted_set = get_permuted_mnist_dataset(downsample_size=14)
+        for (imgs, _), (imgs1, _), (imgs2, _) in zip(
+            DataLoader(self.vanilla_mnist),
+            DataLoader(permuted_set),
+            DataLoader(downsampled_permuted_set),
+        ):
+            imgs_list = [imgs, imgs1, imgs2]
+            for i in imgs_list:
+                self.assertGreaterEqual(torch.min(i), 0.0)
+                self.assertLessEqual(torch.max(i), 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()
