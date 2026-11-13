@@ -10,7 +10,7 @@ from nngeometry.object.pspace import PMatDiag, PVector
 from torch import nn
 from torch.utils.data import DataLoader
 
-from turn_and_face_the_strange.algorithms.algorithm import Algorithm
+from continax.algorithms import Algorithm
 
 
 class EWC(Algorithm):

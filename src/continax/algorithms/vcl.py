@@ -11,7 +11,7 @@ from torch import nn
 from torch.func import functional_call
 from torch.utils.data import ConcatDataset, DataLoader, random_split
 
-from turn_and_face_the_strange.algorithms.algorithm import VariationalAlgorithm
+from continax.algorithms.algorithm import VariationalAlgorithm
 
 
 class VCL(VariationalAlgorithm):

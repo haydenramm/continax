@@ -22,7 +22,7 @@ import torch.nn.functional as F
 from torch import nn
 from torch.utils.data import DataLoader
 
-from turn_and_face_the_strange.algorithms.algorithm import VariationalAlgorithm
+from continax.algorithms.algorithm import VariationalAlgorithm
 
 
 class VOGN(VariationalAlgorithm):

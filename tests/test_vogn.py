@@ -1,6 +1,6 @@
 import unittest
 
-from turn_and_face_the_strange.algorithms import VOGN
+from continax.algorithms import VOGN
 
 
 class TestVOGN(unittest.TestCase):

@@ -6,13 +6,13 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-from turn_and_face_the_strange.algorithms import *
-from turn_and_face_the_strange.models.mlp import MLP
-from turn_and_face_the_strange.utils.cl_tools import (
+from continax.algorithms import *
+from continax.models.mlp import MLP
+from continax.utils.cl_tools import (
     generate_argparser,
     load_configuration,
 )
-from turn_and_face_the_strange.utils.data_pipeline import get_dataloader_dict
+from continax.utils.data_pipeline import get_dataloader_dict
 
 torch.use_deterministic_algorithms(True)
 

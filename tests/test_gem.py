@@ -1,8 +1,8 @@
 import unittest
 
-from turn_and_face_the_strange.algorithms import GEM
-from turn_and_face_the_strange.models import MLP
-from turn_and_face_the_strange.utils.data_pipeline import get_dataloaders_dict
+from continax.algorithms import GEM
+from continax.models import MLP
+from continax.utils.data_pipeline import get_dataloaders_dict
 
 
 class TestGem(unittest.TestCase):

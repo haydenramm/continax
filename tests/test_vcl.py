@@ -3,9 +3,9 @@ import unittest
 
 import torch
 
-from turn_and_face_the_strange.algorithms import VCL
-from turn_and_face_the_strange.models.mlp import MLP
-from turn_and_face_the_strange.utils.data_pipeline import get_dataloader_dict
+from continax.algorithms import VCL
+from continax.models.mlp import MLP
+from continax.utils.data_pipeline import get_dataloader_dict
 
 
 class TestVCL(unittest.TestCase):

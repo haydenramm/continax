@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from turn_and_face_the_strange.utils.data_pipeline import *
+from continax.utils.data_pipeline import *
 
 
 class TestPipeline(unittest.TestCase):

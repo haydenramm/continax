@@ -16,7 +16,7 @@ from torch import nn
 from torch.optim import SGD
 from torch.utils.data import DataLoader, Subset
 
-from turn_and_face_the_strange.algorithms import Algorithm
+from continax.algorithms import Algorithm
 
 
 class GEM(Algorithm):
