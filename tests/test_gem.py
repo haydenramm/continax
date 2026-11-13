@@ -2,13 +2,13 @@ import unittest
 
 from continax.algorithms import GEM
 from continax.models import MLP
-from continax.utils.data_pipeline import get_dataloaders_dict
+from continax.utils.data_pipeline import get_dataloader_dict
 
 
 class TestGem(unittest.TestCase):
     def setUp(self):
         self.model = MLP()
-        dloader_dict = get_dataloaders_dict(key="pmnist", batch_size=256, ptasks=2)
+        dloader_dict = get_dataloader_dict(key="pmnist", batch_size=256, ptasks=2)
         self.gem = GEM(self.model, dloader_dict, memoryset_size=100)
         return super().setUp()
 
