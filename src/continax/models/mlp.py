@@ -1,33 +1,28 @@
-import torch
-from torch import nn
+import equinox as eqx
+import jax
+import jax.numpy as jnp
+
+from continax.models.config import AttrDict
+from continax.models.model import Model
 
 # Dictionary of mappings from activation selection to nn Module
-ACTIVATION_DICT: dict[str, nn.Module] = {
-    "relu": nn.ReLU,
-    "sigmoid": nn.Sigmoid,
-    "tanh": nn.Tanh,
-}
 
 
-class MLP(nn.Module):
+class MLP(Model):
     def __init__(
         self,
-        layer_sizes: list[int] | None = None,
-        activation_key: str = "relu",
+        cfg: AttrDict | None = None,
     ) -> None:
-        """Initialization function for Multilayer Perceptron Model. Note that the final layer has NO bias.
+        """Initialization function for Multilayer Perceptron Model. Note that the final layer has NO bias."""
 
-        @param layer_sizes:        Sizes of the hidden layers as a list of integers.
-        @param activation_key:     Activation function selection, as a string.
-        """
-        super().__init__()
+        self.cfg = AttrDict(
+            {
+                "layer_sizes": [784, 512, 512, 10],
+                "activation": jax.nn.relu,
+            }
+        )
+        super().__init__(cfg)
 
-        if layer_sizes is None:
-            layer_sizes = [784, 512, 512, 10]
-
-        self.layer_sizes = layer_sizes
-        self.activation_key = activation_key
-        self.activation = ACTIVATION_DICT[self.activation_key]()
         self._build_net()
 
     def __repr__(self):
@@ -36,21 +31,22 @@ class MLP(nn.Module):
     def _build_net(self) -> None:
         """Constructs the network as a nn.Sequential module."""
 
-        if not self.layer_sizes[0] == 784:
-            raise ValueError("First layer size for MNIST must be 784.")
-        if not self.layer_sizes[-1] == 10:
-            raise ValueError("Final layer size for MNIST must be 10.")
-
         layers = []
 
-        for i in range(len(self.layer_sizes) - 2):
-            layers.append(nn.Linear(self.layer_sizes[i], self.layer_sizes[i + 1]))
-            layers.append(self.activation)
-        layers.append(nn.Linear(self.layer_sizes[-2], self.layer_sizes[-1], bias=False))
+        for i in range(len(self.cfg.layer_sizes) - 2):
+            layers.append(
+                eqx.nn.Linear(self.cfg.layer_sizes[i], self.cfg.layer_sizes[i + 1])
+            )
+            layers.append(self.cfg.activation)
+        layers.append(
+            eqx.nn.Linear(
+                self.cfg.layer_sizes[-2], self.cfg.layer_sizes[-1], bias=False
+            )
+        )
 
-        self.sequential = nn.Sequential(*layers)
+        self.sequential = eqx.nn.Sequential(*layers)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x: jax.Array) -> jax.Array:
         """
         Forward pass for the network. Note: returns the logits,
         not the probabilities.
@@ -65,5 +61,5 @@ class MLP(nn.Module):
 
 if __name__ == "__main__":
     model = MLP()
-    out = model(torch.randn(size=(10, 28, 28)))
-    assert out.shape == torch.Size((10, 10))
+    out = model(jnp.randn(size=(10, 28, 28)))
+    assert out.shape == jnp.Size((10, 10))
