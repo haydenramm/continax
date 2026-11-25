@@ -4,22 +4,17 @@ import jax
 import jax.numpy as jnp
 
 from continax.models import *
-from continax.models.config import CfgDict
 
 """
 Unittests for running all models with a dummy dataset of a given size. This makes sure that a forwards
 pass of each of the networks works.
 """
 
+dummy_mnist_data = jax.random.normal(key=jax.random.key(0), shape=(10, 1, 28, 28))
+
 
 class TestLenet5(unittest.TestCase):
     """Tests the LeNet5 architecutre using dummy MNIST-shaped data."""
-
-    def setUp(self):
-        self.dummy_mnist_data = jax.random.normal(
-            key=jax.random.key(0), shape=(10, 1, 28, 28)
-        )
-        return super().setUp()
 
     def test_bad_initialization(self):
         """Test that exceptions are raised when we don't provide an input configuration."""
@@ -28,14 +23,14 @@ class TestLenet5(unittest.TestCase):
 
     def test_forwards_pass(self):
         """Full test of lenet forwards pass, checking tensor shapes and data types."""
-        lenet5_cfg = CfgDict({"in_channels": 784, "out_channels": 10})
-        net = LeNet5(cfg=lenet5_cfg)
-        logits = net(self.dummy_mnist_data)
+        lenet5_cfg = {"in_channels": 1, "no_classes": 10, "img_size": 784}
+        net = LeNet5(key=jax.random.key(0), cfg=lenet5_cfg)
+        logits = jax.vmap(net, in_axes=0)(dummy_mnist_data)
 
-        probabilities = jnp.exp(logits) / jnp.sum(jnp.exp(logits))
+        probabilities = jnp.exp(logits) / jnp.sum(jnp.exp(logits), axis=1)
 
         # Test that the outs al
-        self.assertEqual(self.dummy_mnist_data.shape[0], jnp.sum(probabilities))
+        self.assertEqual(dummy_mnist_data.shape[0], jnp.sum(probabilities))
         self.assertEqual((10, 10), logits.shape)
         self.assertIsInstance(logits, jax.Array)
         self.assertEqual(logits.dtype, jnp.float32)
@@ -47,6 +42,16 @@ class TestResnet18(unittest.TestCase):
             ResNet_18()
 
     def test_forwards_pass(self):
+        cfg = ResNetCfg(img_size=784, in_channels=1, no_classes=10)
+        net = ResNetCfg(cfg)
+        logits = net(dummy_mnist_data)
+
+        probabilities = jnp.exp(logits) / jnp.sum(jnp.exp(logits), axis=1)
+        self.assertEqual(dummy_mnist_data.shape[0], jnp.sum(probabilities))
+        self.assertEqual((10, 10), logits.shape)
+        self.assertIsInstance(logits, jax.Array)
+        self.assertEqual(logits.dtype, jnp.float32)
+
         raise NotImplementedError
 
 

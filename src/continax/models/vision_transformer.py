@@ -1,10 +1,16 @@
-from continax.models.config import CfgDict
-from continax.models.model import Model
+from dataclasses import dataclass, replace
+
+import equinox as eqx
 
 
-class VisionTransformer(Model):
+@dataclass
+class VisionTransformerCfg:
+    pass
+
+
+class VisionTransformer(eqx.Module):
     """Implementation of the vision transformer class"""
 
-    def __init__(self, cfg: CfgDict | None = None):
-        self.cfg = CfgDict({})
+    def __init__(self, cfg: VisionTransformerCfg | dict | None = None):
+        self.cfg = replace(VisionTransformerCfg(), cfg)
         super().__init__(cfg)
