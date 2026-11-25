@@ -6,16 +6,16 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 
-from continax.models.config import AttrDict
+from continax.models.config import CfgDict
 
 
 class LeNet5(eqx.Module):
     """Implementation of the LeNet5 CNN."""
 
-    def __init__(self, cfg: AttrDict | None = None) -> None:
+    def __init__(self, cfg: CfgDict | None = None) -> None:
         """LeNet5 Initialization method"""
 
-        self.cfg = AttrDict(
+        self.cfg = CfgDict(
             {
                 "img_size": None,
                 "img_channels": None,

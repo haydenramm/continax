@@ -9,15 +9,15 @@ https://arxiv.org/pdf/1512.03385
 import equinox as eqx
 import jax
 
-from continax.models.config import AttrDict
+from continax.models.config import CfgDict
 
 
 class ResBlock(eqx.Module):
     """Single residual block class."""
 
-    def __init__(self, cfg: AttrDict | None = None):
+    def __init__(self, cfg: CfgDict | None = None):
         """Initialization function for the res block."""
-        self.cfg: AttrDict = AttrDict(
+        self.cfg: CfgDict = CfgDict(
             {"in_channels": None, "out_channels": None, "kernel_size": 3, "stride": 2}
         )
         super().__init__(cfg)
@@ -100,10 +100,10 @@ class ResBlock(eqx.Module):
 class ResNet_18(eqx.Module):
     """18-layer resnet model"""
 
-    def __init__(self, cfg: AttrDict | None = None) -> None:
+    def __init__(self, cfg: CfgDict | None = None) -> None:
         """Initialization function for the ResNet18 model."""
 
-        cfg = AttrDict(
+        cfg = CfgDict(
             {
                 "img_size": None,
                 "in_channels": None,
@@ -128,24 +128,22 @@ class ResNet_18(eqx.Module):
 
         # CONV2
         self.maxpool2 = eqx.nn.MaxPool2d(kernel_size=3, stride=1)
-        blocks2_cfg = AttrDict(
-            {"kernel_size": 3, "in_channels": 64, "out_channels": 64}
-        )
+        blocks2_cfg = CfgDict({"kernel_size": 3, "in_channels": 64, "out_channels": 64})
         self.layer2 = self._get_res_blocks(cfg=blocks2_cfg, first_stride=1)
         self.bn2 = eqx.nn.BatchNorm2d(64)  # should probably move into layer
 
         # CONV3
-        blocks3_config = AttrDict({"in_channels": 64, "out_channels": 128})
+        blocks3_config = CfgDict({"in_channels": 64, "out_channels": 128})
         self.layer3 = self._get_res_blocks(cfg=blocks3_config)
         self.bn3 = eqx.nn.BatchNorm(128)
 
         # CONV4
-        blocks4_config = AttrDict({"in_channels": 128, "out_channels": 256})
+        blocks4_config = CfgDict({"in_channels": 128, "out_channels": 256})
         self.layer4 = self._get_res_blocks(cfg=blocks4_config)
         self.bn4 = eqx.nn.BatchNorm(256)
 
         # CONV5
-        blocks5_config = AttrDict({"in_channels": 256, "out_channels": 512})
+        blocks5_config = CfgDict({"in_channels": 256, "out_channels": 512})
         self.layer5 = self._get_res_blocks(cfg=blocks5_config)
         self.bn5 = eqx.nn.BatchNorm(512)
 
@@ -158,14 +156,14 @@ class ResNet_18(eqx.Module):
 
     def _get_res_blocks(
         self,
-        cfg: AttrDict | None = None,
+        cfg: CfgDict | None = None,
         first_stride=2,
         no_blocks=2,
     ) -> eqx.nn.Sequential:
         strides = [first_stride] + [1] * (no_blocks - 1)
         layers = []
         for s in strides:
-            block_cfg = AttrDict(
+            block_cfg = CfgDict(
                 {
                     "in_channels": cfg.in_channels,
                     "out_channels": cfg.out_channels,

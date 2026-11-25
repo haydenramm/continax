@@ -1,12 +1,12 @@
 import equinox as eqx
 
-from continax.models.config import AttrDict
+from continax.models.config import CfgDict
 
 
 class Model(eqx.Module):
-    # cfg: AttrDict
+    # cfg: CfgDict
 
-    def __init__(self, cfg: AttrDict | None = None):
+    def __init__(self, cfg: CfgDict | None = None):
         super().__init__()
 
         if cfg is not None:

@@ -4,7 +4,7 @@ import jax
 import jax.numpy as jnp
 
 from continax.models import *
-from continax.models.config import AttrDict
+from continax.models.config import CfgDict
 
 """
 Unittests for running all models with a dummy dataset of a given size. This makes sure that a forwards
@@ -27,7 +27,8 @@ class TestLenet5(unittest.TestCase):
             LeNet5()
 
     def test_forwards_pass(self):
-        lenet5_cfg = AttrDict({"in_channels": 784, "out_channels": 10})
+        """Full test of lenet forwards pass, checking tensor shapes and data types."""
+        lenet5_cfg = CfgDict({"in_channels": 784, "out_channels": 10})
         net = LeNet5(cfg=lenet5_cfg)
         logits = net(self.dummy_mnist_data)
 

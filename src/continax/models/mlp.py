@@ -2,7 +2,7 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 
-from continax.models.config import AttrDict
+from continax.models.config import CfgDict
 from continax.models.model import Model
 
 # Dictionary of mappings from activation selection to nn Module
@@ -11,11 +11,11 @@ from continax.models.model import Model
 class MLP(Model):
     def __init__(
         self,
-        cfg: AttrDict | None = None,
+        cfg: CfgDict | None = None,
     ) -> None:
         """Initialization function for Multilayer Perceptron Model. Note that the final layer has NO bias."""
 
-        self.cfg = AttrDict(
+        self.cfg = CfgDict(
             {
                 "layer_sizes": [784, 512, 512, 10],
                 "activation": jax.nn.relu,

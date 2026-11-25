@@ -9,7 +9,7 @@ import jax
 import continax as ctx
 import optax
 from ctx.models import LeNet5
-from ctx.models.config import AttrDict
+from ctx.models.config import CfgDict
 from ctx.utils.data import SplitMNIST
 from ctx.algorithms import VCL
 from optax.losses import safe_softmax_cross_entropy_loss
@@ -22,7 +22,7 @@ loss = safe_softmax_cross_entropy_loss  # select loss criterion
 km, kd = jax.random.split(jax.random.key(0))
 
 # load model and specify hyperparameters
-cfg = AttrDict({"in_chans": 1, "out_dims": 10})
+cfg = CfgDict({"in_chans": 1, "out_dims": 10})
 model = LeNet5(key=km, cfg=cfg)
 
 # Load dictionary of datasets
