@@ -1,5 +1,6 @@
-from continax.models.lenet5 import LeNet5
-from continax.models.mlp import MLP
-from continax.models.resnet18 import ResNet_18
+from .config import AttrDict
+from .lenet5 import LeNet5
+from .mlp import MLP
+from .resnet18 import ResNet_18
 
-__all__ = ["MLP", "LeNet5", "ResNet_18"]
+__all__ = ["MLP", "AttrDict", "LeNet5", "ResNet_18"]
