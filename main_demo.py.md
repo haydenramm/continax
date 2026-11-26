@@ -6,34 +6,32 @@ uv add continax
 
 ```python
 import jax
-import continax as ctx
 import optax
-from ctx.models import LeNet5
-from ctx.models.config import Cfg
-from ctx.utils.data import SplitMNIST
-from ctx.algorithms import VCL
-from optax.losses import safe_softmax_cross_entropy_loss
+
+import continax as ctx
 
 LR = 1e-2
 
 optimizer = optax.adam(LR)  # select optimizer
-loss = safe_softmax_cross_entropy_loss  # select loss criterion
+loss = optax.losses.safe_softmax_cross_entropy  # select loss criterion
 
 km, kd = jax.random.split(jax.random.key(0))
 
 # load model and specify hyperparameters
-cfg = Cfg({"in_chans": 1, "out_dims": 10})
-model = LeNet5(key=km, cfg=cfg)
+
+cfg = {"in_chans": 1, "out_dims": 10}
+model = ctx.models.LeNet5(key=km, cfg=cfg)
 
 # Load dictionary of datasets
-dataloaders_dict = SplitMNIST(key=kd, tasks=[[0, 1], [3, 4], [5, 6]])
+dataloaders_dict = ctx.benchmarks.SplitMNIST(key=kd, tasks=[[0, 1], [3, 4], [5, 6]])
 epochs_per_task = 10
 
-algo = VCL(
+algo = ctx.algorithms.VCL(
     model=model,
     optimizer=optimizer,
     dataloaders_dict=dataloaders_dict,
-    epochs_per_task=10,
+    epochs_per_task=epochs_per_task,
+    loss=loss,
 )
 
 model, loss_stats = algo.train()
