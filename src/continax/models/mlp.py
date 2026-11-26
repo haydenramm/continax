@@ -2,7 +2,6 @@ from dataclasses import dataclass, replace
 
 import equinox as eqx
 import jax
-import jax.numpy as jnp
 
 # Dictionary of mappings from activation selection to nn Module
 
@@ -18,7 +17,7 @@ class MLP(eqx.Module):
         self,
         cfg: MLPCfg | dict | None = None,
     ) -> None:
-        """Initialization function for Multilayer Perceptron Model. Note that the final layer has NO bias."""
+        """Initialization function for Multilayer Perceptron Model."""
 
         self.cfg = replace(
             MLPCfg(),
@@ -27,9 +26,6 @@ class MLP(eqx.Module):
         super().__init__(cfg)
 
         self._build_net()
-
-    def __repr__(self):
-        return f"MLP nn.Module --- {self.layer_sizes=}"
 
     def _build_net(self) -> None:
         """Constructs the network as a nn.Sequential module."""
@@ -60,9 +56,3 @@ class MLP(eqx.Module):
         out = x.view(x.shape[0], -1)
         out = self.sequential(out)
         return out
-
-
-if __name__ == "__main__":
-    model = MLP()
-    out = model(jnp.randn(size=(10, 28, 28)))
-    assert out.shape == jnp.Size((10, 10))

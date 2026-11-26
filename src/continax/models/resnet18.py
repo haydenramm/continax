@@ -235,17 +235,13 @@ class ResNet_18(eqx.Module):
 
     def __call__(self, x: jax.Array, state) -> jax.Array:
         for layer in self.layers[:-1]:
-            print(x.shape)
             if isinstance(layer, eqx.nn.StatefulLayer):
                 x, state = layer(x, state)
             else:
                 x = layer(x)
 
-        print(x.shape)
         x = x.flatten()
-        print(x.shape)
         x = self.layers[-1](x)
-        print(x.shape)
         return x, state
 
     def _get_res_blocks(
