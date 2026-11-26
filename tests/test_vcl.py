@@ -4,8 +4,8 @@ import unittest
 import torch
 
 from continax.algorithms import VCL
+from continax.benchmarks.data_pipeline import get_dataloader_dict
 from continax.models.mlp import MLP
-from continax.utils.data_pipeline import get_dataloader_dict
 
 
 class TestVCL(unittest.TestCase):

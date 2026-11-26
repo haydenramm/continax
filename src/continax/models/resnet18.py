@@ -38,21 +38,23 @@ class ResBlock(eqx.Module):
 
     logger = logging.getLogger(__name__)
 
-    def __init__(self, cfg: ResBlockCfg | dict | None = None):
+    def __init__(self, key, cfg: ResBlockCfg | dict | None = None):
         """Initialization function for the res block."""
 
         if cfg is not None:
-            self.cfg = replace(ResBlockCfg(), **cfg)
+            self.cfg = replace(ResBlockCfg(), **cfg.__dict__)
         else:
             self.cfg = ResBlockCfg()
 
         self._check_cfg()
-        self.layers = self._build_network()
+        self.layers = self._build_network(key)
 
     def _build_network(self, key):
+        keys = jax.random.split(key, 3)
+
         in_channels = self.cfg.in_channels
         out_channels = self.cfg.out_channels
-        kernel_size = self.cfg.kernel_sizes
+        kernel_size = self.cfg.kernel_size
         stride = self.cfg.stride
         conv1 = eqx.nn.Conv2d(
             in_channels=in_channels,
@@ -60,29 +62,31 @@ class ResBlock(eqx.Module):
             kernel_size=kernel_size,
             padding=1,
             stride=stride,
-            bias=False,
+            key=keys[0],
         )
-        bn1 = eqx.nn.BatchNorm(num_features=out_channels)
+        bn1 = eqx.nn.BatchNorm(input_size=out_channels, axis_name="batch")
         conv2 = eqx.nn.Conv2d(
             in_channels=out_channels,
             out_channels=out_channels,
             kernel_size=kernel_size,
             padding=1,
             stride=1,
-            bias=False,
+            key=keys[1],
         )
-        bn2 = eqx.nn.BatchNorm2d(num_features=out_channels)
-        res_connection = eqx.nn.Sequential()
+        bn2 = eqx.nn.BatchNorm(input_size=out_channels, axis_name="batch")
+        res_connection = eqx.nn.Identity()
         if stride != 1 or in_channels != out_channels:
             res_connection = eqx.nn.Sequential(
-                eqx.nn.Conv2d(
-                    in_channels=in_channels,
-                    out_channels=out_channels,
-                    kernel_size=1,
-                    stride=stride,
-                    bias=False,
-                ),
-                eqx.nn.BatchNorm(num_features=out_channels),
+                [
+                    eqx.nn.Conv2d(
+                        in_channels=in_channels,
+                        out_channels=out_channels,
+                        kernel_size=1,
+                        stride=stride,
+                        key=keys[3],
+                    ),
+                    eqx.nn.BatchNorm(input_size=out_channels, axis_name="batch"),
+                ]
             )
 
         return [
@@ -105,20 +109,24 @@ class ResBlock(eqx.Module):
                 "Error: must specify a number of output channels for ResBlock"
             )
 
-    def __call__(self, x: jax.Array) -> jax.Array:
-
+    def __call__(self, x: jax.Array, state) -> jax.Array:
+        out = x
         for layer in self.layers[:-2]:
-            x = layer(x)
+            if isinstance(layer, eqx.nn.BatchNorm):
+                out, state = layer(out, state)
+            else:
+                out = layer(out)
 
-        return self.layers[-1](x + self.layers[-2](x))
+        return self.layers[-1](out + self.layers[-2](x))
 
 
 class ResNet_18(eqx.Module):
     """18-layer resnet model"""
 
     cfg: ResNetCfg
+    layers: list
 
-    def __init__(self, cfg: ResNetCfg | dict | None = None) -> None:
+    def __init__(self, key, cfg: ResNetCfg | dict | None = None) -> None:
         """Initialization function for the ResNet18 model."""
 
         if cfg is not None:
@@ -127,57 +135,63 @@ class ResNet_18(eqx.Module):
             self.cfg = ResNetCfg()
 
         self._check_cfg()
+        self.layers = self._build_network(key)
 
     def _check_cfg(self):
         if self.cfg.img_size is None:
             raise ValueError("Must specify an image size.")
         if self.cfg.in_channels is None:
             raise ValueError("Must specify a number of input channels for the network.")
-        if self.no_classes is None:
+        if self.cfg.no_classes is None:
             raise ValueError("Must specify a number of classes over which to classify.")
 
-    def _build_network(self):
+    def _build_network(self, key):
+
+        keys = jax.random.split(key, 6)
+
         # CONV1
         conv1 = eqx.nn.Conv2d(
-            in_channels=self.cfg.in_channels, out_channels=64, stride=2, kernel_size=7
+            key=keys[0],
+            in_channels=self.cfg.in_channels,
+            out_channels=64,
+            stride=2,
+            kernel_size=7,
         )
-        bn1 = eqx.nn.BatchNorm(num_features=64)
+        bn1 = eqx.nn.BatchNorm(input_size=64, axis_name="batch")
 
         # CONV2
         maxpool2 = eqx.nn.MaxPool2d(kernel_size=3, stride=1)
         blocks2_cfg = replace(
-            ResBlockCfg(), {"kernel_size": 3, "in_channels": 64, "out_channels": 64}
+            ResBlockCfg(), kernel_size=3, in_channels=64, out_channels=64
         )
-        layer2 = self._get_res_blocks(cfg=blocks2_cfg, first_stride=1)
-        bn2 = eqx.nn.BatchNorm2d(64)  # should probably move into layer
+        layer2 = self._get_res_blocks(key=keys[1], cfg=blocks2_cfg, first_stride=1)
+        bn2 = eqx.nn.BatchNorm(64, axis_name="batch")  # should probably move into layer
 
         # CONV3
-        blocks3_config = replace(
-            ResBlockCfg(), {"in_channels": 64, "out_channels": 128}
-        )
-        layer3 = self._get_res_blocks(cfg=blocks3_config)
-        bn3 = eqx.nn.BatchNorm(128)
+        blocks3_config = replace(ResBlockCfg(), in_channels=64, out_channels=128)
+        layer3 = self._get_res_blocks(key=keys[2], cfg=blocks3_config)
+        bn3 = eqx.nn.BatchNorm(128, axis_name="batch")
 
         # CONV4
-        blocks4_config = replace(
-            ResBlockCfg(), {"in_channels": 128, "out_channels": 256}
-        )
-        layer4 = self._get_res_blocks(cfg=blocks4_config)
-        bn4 = eqx.nn.BatchNorm(256)
+        blocks4_config = replace(ResBlockCfg(), in_channels=128, out_channels=256)
+        layer4 = self._get_res_blocks(key=keys[3], cfg=blocks4_config)
+        bn4 = eqx.nn.BatchNorm(256, axis_name="batch")
 
         # CONV5
-        blocks5_config = replace(
-            ResBlockCfg(), {"in_channels": 256, "out_channels": 512}
-        )
-        layer5 = self._get_res_blocks(cfg=blocks5_config)
-        bn5 = eqx.nn.BatchNorm(512)
+        blocks5_config = replace(ResBlockCfg(), in_channels=256, out_channels=512)
+        layer5 = self._get_res_blocks(key=keys[4], cfg=blocks5_config)
+        bn5 = eqx.nn.BatchNorm(512, axis_name="batch")
 
         # Global Average Pool- Flattens every feature map channel into a
         # 1x1 matrix (number)
-        global_average_pool = eqx.nn.AdaptiveAvgPool2d(output_size=(1, 1))
+        global_average_pool = eqx.nn.AdaptiveAvgPool2d(target_shape=(1, 1))
 
         # FC layer must map 512 -> class no.
-        fc = eqx.nn.Linear(512, self.cfg.no_classes)
+        fc = eqx.nn.Linear(
+            512,
+            self.cfg.no_classes,
+            key=keys[6],
+        )
 
         return [
             conv1,
@@ -200,31 +214,31 @@ class ResNet_18(eqx.Module):
             fc,
         ]
 
-    def __call__(self, x: jax.Array) -> jax.Array:
+    def __call__(self, x: jax.Array, state) -> jax.Array:
 
         for layer in self.layers:
-            x = layer(x)
+            if isinstance(layer, eqx.nn.BatchNorm):
+                x, state = layer(x, state)
+            else:
+                x = layer(x)
 
     def _get_res_blocks(
         self,
-        cfg: ResBlockCfg | None = None,
+        key,
+        cfg: dict | None = None,
         first_stride=2,
         no_blocks=2,
     ) -> eqx.nn.Sequential:
         strides = [first_stride] + [1] * (no_blocks - 1)
         layers = []
-        for s in strides:
+        keys = jax.random.split(key, len(strides))
+        for i, s in enumerate(strides):
             block_cfg = replace(
                 cfg,
-                {
-                    "in_channels": cfg.in_channels,
-                    "out_channels": cfg.out_channels,
-                    "kernel_size": cfg.kernel_size,
-                    "stride": s,
-                },
+                stride=s,
             )
-            block = ResBlock(cfg=block_cfg)
+            block = ResBlock(key=keys[i], cfg=block_cfg)
             layers.append(block)
             cfg.in_channels = cfg.out_channels
 
-        return eqx.nn.Sequential(*layers)
+        return eqx.nn.Sequential(layers)

@@ -1,5 +1,6 @@
 import unittest
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 
@@ -27,7 +28,7 @@ class TestLenet5(unittest.TestCase):
         net = LeNet5(key=jax.random.key(0), cfg=lenet5_cfg)
         logits = jax.vmap(net, in_axes=0)(dummy_mnist_data)
 
-        probabilities = jnp.exp(logits) / jnp.sum(jnp.exp(logits), axis=1)
+        probabilities = jax.nn.softmax(logits, axis=1)
 
         # Test that the outs al
         self.assertEqual(dummy_mnist_data.shape[0], jnp.sum(probabilities))
@@ -39,12 +40,14 @@ class TestLenet5(unittest.TestCase):
 class TestResnet18(unittest.TestCase):
     def test_bad_initialization(self):
         with self.assertRaises(ValueError):
-            ResNet_18()
+            ResNet_18(key=jax.random.key(0))
 
     def test_forwards_pass(self):
-        cfg = ResNetCfg(img_size=784, in_channels=1, no_classes=10)
-        net = ResNetCfg(cfg)
-        logits = net(dummy_mnist_data)
+        cfg = {"img_size": 784, "in_channels": 1, "no_classes": 10}
+        net, state = eqx.nn.make_with_state(ResNet_18)(key=jax.random.key(0), cfg=cfg)
+        logits = jax.vmap(
+            net, axis_name="batch", in_axes=(0, None), out_axes=(0, None)
+        )(dummy_mnist_data, state)
 
         probabilities = jnp.exp(logits) / jnp.sum(jnp.exp(logits), axis=1)
         self.assertEqual(dummy_mnist_data.shape[0], jnp.sum(probabilities))

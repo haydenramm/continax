@@ -1,8 +1,8 @@
 import unittest
 
 from continax.algorithms import GEM
+from continax.benchmarks.data_pipeline import get_dataloader_dict
 from continax.models import MLP
-from continax.utils.data_pipeline import get_dataloader_dict
 
 
 class TestGem(unittest.TestCase):

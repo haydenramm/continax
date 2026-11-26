@@ -49,6 +49,10 @@ class LeNet5(eqx.Module):
         conv2 = eqx.nn.Conv2d(
             key=kc2, in_channels=6, out_channels=16, kernel_size=5, stride=1
         )
+
+        def flatten(x: jax.Array):
+            return x.flatten()
+
         # self.fc1 = nn.Linear(in_features=16 * 4 * 4, out_features=120)
         fc1 = eqx.nn.Linear(
             key=kl1, in_features=self._calculate_fc_features(), out_features=120
@@ -64,6 +68,7 @@ class LeNet5(eqx.Module):
             conv2,
             self.cfg.activation,
             pool,
+            flatten,
             fc1,
             self.cfg.activation,
             fc2,
@@ -81,9 +86,6 @@ class LeNet5(eqx.Module):
                 "Error: must specify image size, image channels, and number of classes."
             )
 
-    def __repr__(self):
-        return "LENET5 nn.Module"
-
     def __call__(self, x: jax.Array) -> jax.Array:
         for layer in self.layers:
             x = layer(x)
@@ -96,12 +98,13 @@ class LeNet5(eqx.Module):
         return wf
 
     def _calculate_fc_features(self) -> int:
-        wf = self._convolution_width_change(
-            wi=self.cfg.img_size, kernel_size=5, stride=1
-        )
-        wf = wf / 2
+        wf = self.cfg.img_size**0.5
+        if wf != int(wf):
+            raise ValueError("Input images must be square.")
         wf = self._convolution_width_change(wi=wf, kernel_size=5, stride=1)
-        wf = wf / 2
+        wf = wf // 2
+        wf = self._convolution_width_change(wi=wf, kernel_size=5, stride=1)
+        wf = wf // 2
 
         fc_features = wf * wf * 16  # number of channels before FC1 is 16
 
@@ -114,3 +117,8 @@ class LeNet5(eqx.Module):
         self.logger.info(f"LENET FC1 Features: {fc_features}")
 
         return fc_features
+
+
+if __name__ == "__main__":
+    lenet5_cfg = {"in_channels": 1, "no_classes": 10, "img_size": 784}
+    net = LeNet5(key=jax.random.key(0), cfg=lenet5_cfg)
