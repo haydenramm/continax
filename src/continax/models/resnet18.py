@@ -36,8 +36,8 @@ class CustomIdentity(eqx.nn.StatefulLayer):
     ):
         pass
 
-    def __call__(x, state=None, key=None):
-        return x
+    def __call__(self, x, state, key=None):
+        return x, state
 
 
 class ResBlock(eqx.nn.StatefulLayer):
@@ -124,12 +124,17 @@ class ResBlock(eqx.nn.StatefulLayer):
     def __call__(self, x: jax.Array, state, key=None) -> tuple[jax.Array, eqx.nn.State]:
         out = x
         for layer in self.layers[:-2]:
-            if isinstance(layer, eqx.nn.BatchNorm):
+            if isinstance(layer, eqx.nn.StatefulLayer):
                 out, state = layer(out, state)
             else:
                 out = layer(out)
 
-        return self.layers[-1](out + self.layers[-2](x, state)), state
+        if isinstance(self.layers[-2], eqx.nn.StatefulLayer):
+            out1, state = self.layers[-2](x, state)
+        else:
+            out1 = self.layers[-2](x)
+
+        return self.layers[-1](out + out1), state
 
 
 class ResNet_18(eqx.Module):
@@ -229,11 +234,19 @@ class ResNet_18(eqx.Module):
         ]
 
     def __call__(self, x: jax.Array, state) -> jax.Array:
-        for layer in self.layers:
-            if isinstance(layer, (eqx.nn.BatchNorm, eqx.nn.Sequential)):
+        for layer in self.layers[:-1]:
+            print(x.shape)
+            if isinstance(layer, eqx.nn.StatefulLayer):
                 x, state = layer(x, state)
             else:
                 x = layer(x)
+
+        print(x.shape)
+        x = x.flatten()
+        print(x.shape)
+        x = self.layers[-1](x)
+        print(x.shape)
+        return x, state
 
     def _get_res_blocks(
         self,

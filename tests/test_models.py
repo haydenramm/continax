@@ -20,7 +20,7 @@ class TestLenet5(unittest.TestCase):
     def test_bad_initialization(self):
         """Test that exceptions are raised when we don't provide an input configuration."""
         with self.assertRaises(ValueError):
-            LeNet5()
+            LeNet5(key=jax.random.key(0))
 
     def test_forwards_pass(self):
         """Full test of lenet forwards pass, checking tensor shapes and data types."""
@@ -45,11 +45,11 @@ class TestResnet18(unittest.TestCase):
     def test_forwards_pass(self):
         cfg = {"img_size": 784, "in_channels": 1, "no_classes": 10}
         net, state = eqx.nn.make_with_state(ResNet_18)(key=jax.random.key(0), cfg=cfg)
-        logits = jax.vmap(
+        logits, state = jax.vmap(
             net, axis_name="batch", in_axes=(0, None), out_axes=(0, None)
         )(dummy_mnist_data, state)
 
-        probabilities = jnp.exp(logits) / jnp.sum(jnp.exp(logits), axis=1)
+        probabilities = jax.nn.softmax(logits, axis=1)
         self.assertEqual(dummy_mnist_data.shape[0], jnp.sum(probabilities))
         self.assertEqual((10, 10), logits.shape)
         self.assertIsInstance(logits, jax.Array)
