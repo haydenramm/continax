@@ -12,9 +12,6 @@ import torchvision
 from torch.utils.data import DataLoader, Dataset, Subset
 from torchvision.datasets import MNIST
 
-# Make sure that everything is purely deterministic
-torch.use_deterministic_algorithms(True)
-
 
 class PermuteTransform:
     """Custom transform which permutes MNIST.
@@ -327,6 +324,22 @@ def get_dataloader_dict(
     dataloaders_dict = {i: dataloader for i, dataloader in enumerate(dataloaders_list)}
 
     return dataloaders_dict
+
+
+class SplitMNIST:
+    def __init__(self):
+        pass
+
+    def __new__(cls):
+        return get_dataloader_dict()
+
+
+class PermutedMNIST:
+    def __init__(self):
+        pass
+
+    def __new__(cls):
+        return get_dataloader_dict()
 
 
 # ---------------------------- #

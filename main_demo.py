@@ -27,4 +27,4 @@ algo = ctx.algorithms.VCL(
     loss=loss,
 )
 
-model, loss_stats = algo.train()
+model, loss_stats = algo.run_continual_learning_loop()

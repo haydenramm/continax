@@ -30,7 +30,17 @@ class ResBlockCfg:
     stride: int = 2
 
 
-class ResBlock(eqx.Module):
+class CustomIdentity(eqx.nn.StatefulLayer):
+    def __init__(
+        self,
+    ):
+        pass
+
+    def __call__(x, state=None, key=None):
+        return x
+
+
+class ResBlock(eqx.nn.StatefulLayer):
     """Single residual block class."""
 
     cfg: ResBlockCfg
@@ -64,7 +74,7 @@ class ResBlock(eqx.Module):
             stride=stride,
             key=keys[0],
         )
-        bn1 = eqx.nn.BatchNorm(input_size=out_channels, axis_name="batch")
+        bn1 = eqx.nn.BatchNorm(input_size=out_channels, axis_name="batch", mode="batch")
         conv2 = eqx.nn.Conv2d(
             in_channels=out_channels,
             out_channels=out_channels,
@@ -73,8 +83,8 @@ class ResBlock(eqx.Module):
             stride=1,
             key=keys[1],
         )
-        bn2 = eqx.nn.BatchNorm(input_size=out_channels, axis_name="batch")
-        res_connection = eqx.nn.Identity()
+        bn2 = eqx.nn.BatchNorm(input_size=out_channels, axis_name="batch", mode="batch")
+        res_connection = eqx.nn.Sequential([CustomIdentity()])
         if stride != 1 or in_channels != out_channels:
             res_connection = eqx.nn.Sequential(
                 [
@@ -85,7 +95,9 @@ class ResBlock(eqx.Module):
                         stride=stride,
                         key=keys[3],
                     ),
-                    eqx.nn.BatchNorm(input_size=out_channels, axis_name="batch"),
+                    eqx.nn.BatchNorm(
+                        input_size=out_channels, axis_name="batch", mode="batch"
+                    ),
                 ]
             )
 
@@ -109,7 +121,7 @@ class ResBlock(eqx.Module):
                 "Error: must specify a number of output channels for ResBlock"
             )
 
-    def __call__(self, x: jax.Array, state) -> jax.Array:
+    def __call__(self, x: jax.Array, state, key=None) -> tuple[jax.Array, eqx.nn.State]:
         out = x
         for layer in self.layers[:-2]:
             if isinstance(layer, eqx.nn.BatchNorm):
@@ -117,7 +129,7 @@ class ResBlock(eqx.Module):
             else:
                 out = layer(out)
 
-        return self.layers[-1](out + self.layers[-2](x))
+        return self.layers[-1](out + self.layers[-2](x, state)), state
 
 
 class ResNet_18(eqx.Module):
@@ -157,7 +169,7 @@ class ResNet_18(eqx.Module):
             stride=2,
             kernel_size=7,
         )
-        bn1 = eqx.nn.BatchNorm(input_size=64, axis_name="batch")
+        bn1 = eqx.nn.BatchNorm(input_size=64, axis_name="batch", mode="batch")
 
         # CONV2
         maxpool2 = eqx.nn.MaxPool2d(kernel_size=3, stride=1)
@@ -165,22 +177,24 @@ class ResNet_18(eqx.Module):
             ResBlockCfg(), kernel_size=3, in_channels=64, out_channels=64
         )
         layer2 = self._get_res_blocks(key=keys[1], cfg=blocks2_cfg, first_stride=1)
-        bn2 = eqx.nn.BatchNorm(64, axis_name="batch")  # should probably move into layer
+        bn2 = eqx.nn.BatchNorm(
+            64, axis_name="batch", mode="batch"
+        )  # should probably move into layer
 
         # CONV3
         blocks3_config = replace(ResBlockCfg(), in_channels=64, out_channels=128)
         layer3 = self._get_res_blocks(key=keys[2], cfg=blocks3_config)
-        bn3 = eqx.nn.BatchNorm(128, axis_name="batch")
+        bn3 = eqx.nn.BatchNorm(128, axis_name="batch", mode="batch")
 
         # CONV4
         blocks4_config = replace(ResBlockCfg(), in_channels=128, out_channels=256)
         layer4 = self._get_res_blocks(key=keys[3], cfg=blocks4_config)
-        bn4 = eqx.nn.BatchNorm(256, axis_name="batch")
+        bn4 = eqx.nn.BatchNorm(256, axis_name="batch", mode="batch")
 
         # CONV5
         blocks5_config = replace(ResBlockCfg(), in_channels=256, out_channels=512)
         layer5 = self._get_res_blocks(key=keys[4], cfg=blocks5_config)
-        bn5 = eqx.nn.BatchNorm(512, axis_name="batch")
+        bn5 = eqx.nn.BatchNorm(512, axis_name="batch", mode="batch")
 
         # Global Average Pool- Flattens every feature map channel into a
         # 1x1 matrix (number)
@@ -215,9 +229,8 @@ class ResNet_18(eqx.Module):
         ]
 
     def __call__(self, x: jax.Array, state) -> jax.Array:
-
         for layer in self.layers:
-            if isinstance(layer, eqx.nn.BatchNorm):
+            if isinstance(layer, (eqx.nn.BatchNorm, eqx.nn.Sequential)):
                 x, state = layer(x, state)
             else:
                 x = layer(x)

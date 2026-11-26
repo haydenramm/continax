@@ -55,8 +55,6 @@ class TestResnet18(unittest.TestCase):
         self.assertIsInstance(logits, jax.Array)
         self.assertEqual(logits.dtype, jnp.float32)
 
-        raise NotImplementedError
-
 
 class TestMLP(unittest.TestCase):
     def test_bad_initialization(self):

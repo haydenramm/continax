@@ -120,5 +120,10 @@ class TestPipeline(unittest.TestCase):
                 self.assertLessEqual(torch.max(i), 1.0)
 
 
+class TestJaxConversion(unittest.TestCase):
+    def test_jax_conversion(self):
+        raise NotImplementedError
+
+
 if __name__ == "__main__":
     unittest.main()
