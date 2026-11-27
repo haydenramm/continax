@@ -1,0 +1,91 @@
+import matplotlib.pyplot as plt
+import torch
+from torch.utils.data import DataLoader, Dataset, Subset
+
+from continax.benchmarks.mnist import (
+    PermuteTransform,
+    get_permuted_mnist_dataset,
+    get_split_mnist_dataset,
+    get_vanilla_mnist_dataset,
+)
+
+######################################
+# Utilities for visualizing the data #
+######################################
+
+
+# ---------------------------- #
+def visualize_dataset(
+    dataset: Dataset | Subset, dataset_name: str | None = None, sample_seed: int = 42
+) -> None:
+    """Plots 9 samples from a dataset as bitmap images.
+
+    @param dataset:      The dataset whose samples we want to visualize.
+    @param dataset_name: String label denoting the name of the dataset.
+    @param sample_seed:  Seed for pseudorandom sampling of images from the dataset.
+    """
+
+    fig = plt.figure(figsize=(8, 8))
+    cols, rows = 3, 3
+    generator = torch.Generator()
+    generator.manual_seed(sample_seed)
+
+    # Plot nine randomly selected images.
+    for i in range(1, cols * rows + 1):
+        sample_idx = torch.randint(len(dataset), size=(1,), generator=generator).item()
+        img, label = dataset[sample_idx]
+        fig.add_subplot(rows, cols, i)
+        plt.imshow(img.squeeze(), cmap="gray")
+        plt.title(label=label)
+    fig.suptitle(dataset_name)
+    plt.show()
+
+
+# ---------------------------- #
+def visualize_permutation(seed: int = 42) -> None:
+    """Visualizes the permutation by plotting the permuted image.
+
+    @param seed: Seed for pseudorandom permutation of the image.
+    """
+
+    permute_transform = PermuteTransform(img_size=28, seed=seed)
+    img = torch.randn(size=(1, 28, 28))
+    img_permuted = permute_transform(img)
+
+    _, axs = plt.subplots(figsize=(8, 4), nrows=1, ncols=2)
+    axs[0].imshow(img.detach().numpy()[0])
+    axs[0].set_title("Original image tensor")
+    axs[1].imshow(img_permuted.detach().numpy()[0])
+    axs[1].set_title("Permuted image tensor")
+    plt.show()
+
+
+# ---------------------------- #
+def visualize_pipeline() -> None:
+    """Function for sanity-checking the permutations."""
+
+    vanilla_train_set = get_vanilla_mnist_dataset()
+    permuted_train_set = get_permuted_mnist_dataset()
+    permuted_train_set_1 = get_permuted_mnist_dataset(seed=43)
+    zeros_ones_train_set = get_split_mnist_dataset(indices=[0, 1])
+    ones_threes_train_set = get_split_mnist_dataset(indices=[1, 3])
+
+    visualize_permutation()
+    visualize_dataset(dataset=vanilla_train_set, dataset_name="MNIST")
+    visualize_dataset(dataset=permuted_train_set, dataset_name="Permuted MNIST")
+    visualize_dataset(dataset=permuted_train_set_1, dataset_name="Permuted MNIST 1")
+    visualize_dataset(dataset=zeros_ones_train_set, dataset_name="Split MNIST [0, 1]")
+    visualize_dataset(dataset=ones_threes_train_set, dataset_name="Split MNIST [1, 3]")
+
+
+# ---------------------------- #
+def inspect_split_loader():
+    """Function to make sure that all of the indices in the split loader are correct."""
+    vanilla_train_set = get_vanilla_mnist_dataset()
+    split_train_set = get_split_mnist_dataset(
+        mnist_dataset=vanilla_train_set, indices=[0, 1]
+    )
+    split_loader = DataLoader(split_train_set)
+    for i, (_, targets) in enumerate(split_loader):
+        if i < 20:
+            assert targets.item() == 0 or targets.item() == 1

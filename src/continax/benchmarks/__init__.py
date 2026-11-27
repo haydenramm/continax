@@ -1,3 +1,3 @@
-from continax.benchmarks.data_pipeline import SplitMNIST
+from continax.benchmarks.mnist import SplitMNIST
 
 __all__ = ["SplitMNIST"]

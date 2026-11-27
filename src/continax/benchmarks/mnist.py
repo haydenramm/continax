@@ -3,14 +3,21 @@ Data preprocessing pipeline for MNIST. Here, we create methods for building Perm
 I have tried to use as much of the existing PyTorch infrastructure as possible.
 """
 
+import enum
 import os
 
-import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torchvision
 from torch.utils.data import DataLoader, Dataset, Subset
 from torchvision.datasets import MNIST
+
+
+class DatasetChoice(enum.Enum, str):
+    CCIFAR10 = "ccifar10"
+    CCIFAR100 = "ccifar100"
+    SMNIST = "smnist"
+    PMNIST = "pmnist"
 
 
 class PermuteTransform:
@@ -57,88 +64,6 @@ class PermuteTransform:
         img = permuted_image.view(-1)[inv]
         img = img.view(-1, self.img_size, self.img_size)
         return img
-
-
-######################################
-# Utilities for visualizing the data #
-######################################
-
-
-# ---------------------------- #
-def visualize_dataset(
-    dataset: Dataset | Subset, dataset_name: str | None = None, sample_seed: int = 42
-) -> None:
-    """Plots 9 samples from a dataset as bitmap images.
-
-    @param dataset:      The dataset whose samples we want to visualize.
-    @param dataset_name: String label denoting the name of the dataset.
-    @param sample_seed:  Seed for pseudorandom sampling of images from the dataset.
-    """
-
-    fig = plt.figure(figsize=(8, 8))
-    cols, rows = 3, 3
-    generator = torch.Generator()
-    generator.manual_seed(sample_seed)
-
-    # Plot nine randomly selected images.
-    for i in range(1, cols * rows + 1):
-        sample_idx = torch.randint(len(dataset), size=(1,), generator=generator).item()
-        img, label = dataset[sample_idx]
-        fig.add_subplot(rows, cols, i)
-        plt.imshow(img.squeeze(), cmap="gray")
-        plt.title(label=label)
-    fig.suptitle(dataset_name)
-    plt.show()
-
-
-# ---------------------------- #
-def visualize_permutation(seed: int = 42) -> None:
-    """Visualizes the permutation by plotting the permuted image.
-
-    @param seed: Seed for pseudorandom permutation of the image.
-    """
-
-    permute_transform = PermuteTransform(img_size=28, seed=seed)
-    img = torch.randn(size=(1, 28, 28))
-    img_permuted = permute_transform(img)
-
-    _, axs = plt.subplots(figsize=(8, 4), nrows=1, ncols=2)
-    axs[0].imshow(img.detach().numpy()[0])
-    axs[0].set_title("Original image tensor")
-    axs[1].imshow(img_permuted.detach().numpy()[0])
-    axs[1].set_title("Permuted image tensor")
-    plt.show()
-
-
-# ---------------------------- #
-def visualize_pipeline() -> None:
-    """Function for sanity-checking the permutations."""
-
-    vanilla_train_set = get_vanilla_mnist_dataset()
-    permuted_train_set = get_permuted_mnist_dataset()
-    permuted_train_set_1 = get_permuted_mnist_dataset(seed=43)
-    zeros_ones_train_set = get_split_mnist_dataset(indices=[0, 1])
-    ones_threes_train_set = get_split_mnist_dataset(indices=[1, 3])
-
-    visualize_permutation()
-    visualize_dataset(dataset=vanilla_train_set, dataset_name="MNIST")
-    visualize_dataset(dataset=permuted_train_set, dataset_name="Permuted MNIST")
-    visualize_dataset(dataset=permuted_train_set_1, dataset_name="Permuted MNIST 1")
-    visualize_dataset(dataset=zeros_ones_train_set, dataset_name="Split MNIST [0, 1]")
-    visualize_dataset(dataset=ones_threes_train_set, dataset_name="Split MNIST [1, 3]")
-
-
-# ---------------------------- #
-def inspect_split_loader():
-    """Function to make sure that all of the indices in the split loader are correct."""
-    vanilla_train_set = get_vanilla_mnist_dataset()
-    split_train_set = get_split_mnist_dataset(
-        mnist_dataset=vanilla_train_set, indices=[0, 1]
-    )
-    split_loader = DataLoader(split_train_set)
-    for i, (_, targets) in enumerate(split_loader):
-        if i < 20:
-            assert targets.item() == 0 or targets.item() == 1
 
 
 #####################
@@ -255,10 +180,10 @@ def get_split_mnist_dataset(
 
 # ---------------------------- #
 def get_dataloader_dict(
-    key,
+    dset_name,
     *,
     batch_size: int,
-    data_path="./data",
+    data_path: str | os.PathLike,
     classes_list: list[list[int]] | None = None,
     seed: int = 42,
     ptasks: int | None = None,
@@ -266,7 +191,7 @@ def get_dataloader_dict(
 ) -> dict[DataLoader]:
     """Produces a dictionary of dataloaders, which each dataloader corresponding to a separate task in the CL regime.
 
-    @param key:             Specifies which dataset (permuted or split MNIST) we are interested in.
+    @param dset_name:             Specifies which dataset (permuted or split MNIST) we are interested in.
     @param batch_size:      Size of the SGD batch for the DataLoader object.
     @param data_path:       Path where the data will be stored.
     @param classes_list:    For permuted MNIST, this is a list of list of integers. Each item in the list
@@ -280,7 +205,7 @@ def get_dataloader_dict(
         data_path, downsample_size=downsample_size
     )
 
-    if key == "pmnist":
+    if dset_name == "pmnist":
         if ptasks is None:
             raise ValueError(
                 "Error: have not specified the number of permutated MNIST tasks we want to run."
@@ -294,7 +219,7 @@ def get_dataloader_dict(
         dataloaders_list = [
             DataLoader(
                 dataset=get_permuted_mnist_dataset(
-                    seed=ps, downsample_size=downsample_size
+                    data_path=data_path, seed=ps, downsample_size=downsample_size
                 ),
                 batch_size=batch_size,
                 shuffle=True,
@@ -305,10 +230,11 @@ def get_dataloader_dict(
             DataLoader(vanilla_mnist_dataset, batch_size=batch_size, shuffle=True)
         )
 
-    elif key == "smnist":
+    elif dset_name == "smnist":
         dataloaders_list = [
             DataLoader(
                 get_split_mnist_dataset(
+                    data_path=data_path,
                     classes=classes,
                     downsample_size=downsample_size,
                 ),
@@ -319,7 +245,7 @@ def get_dataloader_dict(
         ]
 
     else:
-        raise ValueError(f"Unknown key for dataset selection: {key}.")
+        raise ValueError(f"Unknown key for dataset selection: {dset_name}.")
 
     dataloaders_dict = {i: dataloader for i, dataloader in enumerate(dataloaders_list)}
 
@@ -327,11 +253,21 @@ def get_dataloader_dict(
 
 
 class SplitMNIST:
-    def __init__(self):
-        pass
-
-    def __new__(cls):
-        return get_dataloader_dict()
+    def __new__(
+        cls,
+        *,
+        batch_size: int,
+        data_path: str | os.PathLike,
+        classes_list: list[list],
+        downsample_size: int | None = None,
+    ):
+        return get_dataloader_dict(
+            dset_name="smnist",
+            batch_size=batch_size,
+            data_path=data_path,
+            classes_list=classes_list,
+            downsample_size=downsample_size,
+        )
 
 
 class PermutedMNIST:
@@ -340,13 +276,3 @@ class PermutedMNIST:
 
     def __new__(cls):
         return get_dataloader_dict()
-
-
-# ---------------------------- #
-def main():
-    visualize_pipeline()
-    inspect_split_loader()
-
-
-if __name__ == "__main__":
-    main()
