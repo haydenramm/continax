@@ -1,3 +1,17 @@
-from continax.benchmarks.vision import SplitMNIST
+from .vision import (
+    PermutedCIFAR10,
+    PermutedCIFAR100,
+    PermutedMNIST,
+    SplitCIFAR10,
+    SplitCIFAR100,
+    SplitMNIST,
+)
 
-__all__ = ["SplitMNIST"]
+__all__ = [
+    "PermutedCIFAR10",
+    "PermutedCIFAR100",
+    "PermutedMNIST",
+    "SplitCIFAR10",
+    "SplitCIFAR100",
+    "SplitMNIST",
+]
