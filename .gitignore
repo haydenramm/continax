@@ -11,4 +11,3 @@ data
 
 # Scripts, notebooks
 scripts/jax_*
-notebooks
