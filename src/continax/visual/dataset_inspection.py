@@ -35,7 +35,8 @@ def visualize_dataset(
         sample_idx = torch.randint(len(dataset), size=(1,), generator=generator).item()
         img, label = dataset[sample_idx]
         fig.add_subplot(rows, cols, i)
-        plt.imshow(img.squeeze(), cmap="gray")
+        img = img.permute(1, 2, 0)
+        plt.imshow(img.squeeze(0), cmap="gray")
         plt.title(label=label)
     fig.suptitle(dataset_name)
     plt.show()

@@ -9,55 +9,23 @@ import numpy as np
 import torch
 import torchvision
 from torch.utils.data import DataLoader, Dataset, Subset
-from torchvision.datasets import CIFAR10, CIFAR100, MNIST
+from torchvision.datasets import CIFAR10, CIFAR100, MNIST, FashionMNIST
 
-DATASET_MAPPING = {"mnist": MNIST, "cifar10": CIFAR10, "cifar100": CIFAR100}
+from continax.transforms import PermuteTransform
 
+DATASET_MAPPING = {
+    "mnist": MNIST,
+    "cifar10": CIFAR10,
+    "cifar100": CIFAR100,
+    "fmnist": FashionMNIST,
+}
 
-class PermuteTransform:
-    """Custom transform which permutes MNIST.
-
-    @param img:  Input image, not permuted
-    @return img: Image after permutation applied
-
-    """
-
-    def __init__(self, *, img_size: int = 28, seed: int = 42):
-        """
-        Initialization function for the Permutation Transform. Performs a fixed
-        pseudorandom permutation on all images in a dataset, seeded.
-
-        @param img_size: Size of the image tensor. Defaults to 28 (MNIST)
-        @param seed:     Pseudorandom seed value for the permutation.
-        """
-        self.seed = seed
-        generator = torch.Generator()
-        generator.manual_seed(int(self.seed))
-        self.permutation = torch.randperm(n=img_size * img_size, generator=generator)
-
-        self.img_size = img_size
-
-    def __call__(self, sample: torch.Tensor) -> torch.Tensor:
-        """Performs permutation on a sample.
-
-        @param sample:  Image tensor object drawn from the dataset.
-        @return sample: Permuted image tensor.
-        """
-
-        sample = sample.view(
-            -1,
-        )[self.permutation]
-        sample = sample.view(-1, self.img_size, self.img_size)
-        return sample
-
-    def inverse_permutation(self, permuted_image):
-        inv = torch.empty_like(self.permutation)
-        inv[self.permutation] = torch.arange(
-            self.permutation.size(0), device=self.permutation.device
-        )
-        img = permuted_image.view(-1)[inv]
-        img = img.view(-1, self.img_size, self.img_size)
-        return img
+DATASET_SIZE_MAPPING = {
+    "mnist": (1, 28, 28),
+    "cifar10": (3, 32, 32),
+    "cifar100": (3, 32, 32),
+    "fmnist": (1, 28, 28),
+}
 
 
 #####################
@@ -96,7 +64,6 @@ def get_vanilla_dataset(
         download=download,
         transform=transform,
     )
-    assert len(vanilla_dataset) == 60000
 
     return vanilla_dataset
 
@@ -119,8 +86,16 @@ def get_permuted_dataset(
     @return vanilla_dataset: Dataset object containing either the MNIST train or validation set.
     """
 
+    if downsample_size is None:
+        img_size = DATASET_SIZE_MAPPING[dset_name][1]
+    else:
+        img_size = downsample_size
+
     transform = torchvision.transforms.Compose(
-        [torchvision.transforms.ToTensor(), PermuteTransform(seed=seed)]
+        [
+            torchvision.transforms.ToTensor(),
+            PermuteTransform(img_size=img_size, seed=seed),
+        ]
     )
     if downsample_size is not None:
         transform = torchvision.transforms.Compose(
@@ -166,15 +141,20 @@ def get_split_dataset(
             ]
         )
 
-    mnist_dataset = DATASET_MAPPING[dset_name](
+    dataset = DATASET_MAPPING[dset_name](
         root=data_path,
         train=train,
         download=download,
         transform=transform,
     )
-    label_mask = torch.isin(mnist_dataset.targets, torch.tensor(classes))
+    targets = (
+        dataset.targets
+        if isinstance(dataset.targets, torch.Tensor)
+        else torch.tensor(dataset.targets)
+    )
+    label_mask = torch.isin(targets, torch.tensor(classes))
     indices = torch.tensor([i for (i, x) in enumerate(label_mask) if x])
-    classes_subset = Subset(dataset=mnist_dataset, indices=indices)
+    classes_subset = Subset(dataset=dataset, indices=indices)
     return classes_subset
 
 
@@ -347,6 +327,30 @@ class SplitCIFAR10(SplitSet):
 
 class SplitCIFAR100(SplitSet):
     dset_name: str = "cifar100"
+
+    def __new__(
+        cls,
+        *,
+        batch_size,
+        data_path,
+        train,
+        download,
+        classes_list,
+        downsample_size=None,
+    ):
+        return super().__new__(
+            cls,
+            batch_size=batch_size,
+            data_path=data_path,
+            train=train,
+            download=download,
+            classes_list=classes_list,
+            downsample_size=downsample_size,
+        )
+
+
+class SplitFMNIST(SplitSet):
+    dset_name: str = "fmnist"
 
     def __new__(
         cls,
