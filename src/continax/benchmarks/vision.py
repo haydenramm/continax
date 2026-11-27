@@ -3,21 +3,15 @@ Data preprocessing pipeline for MNIST. Here, we create methods for building Perm
 I have tried to use as much of the existing PyTorch infrastructure as possible.
 """
 
-import enum
 import os
 
 import numpy as np
 import torch
 import torchvision
 from torch.utils.data import DataLoader, Dataset, Subset
-from torchvision.datasets import MNIST
+from torchvision.datasets import CIFAR10, CIFAR100, MNIST
 
-
-class DatasetChoice(enum.Enum, str):
-    CCIFAR10 = "ccifar10"
-    CCIFAR100 = "ccifar100"
-    SMNIST = "smnist"
-    PMNIST = "pmnist"
+DATASET_MAPPING = {"mnist": MNIST, "cifar10": CIFAR10, "cifar100": CIFAR100}
 
 
 class PermuteTransform:
@@ -72,10 +66,12 @@ class PermuteTransform:
 
 
 # ---------------------------- #
-def get_vanilla_mnist_dataset(
+def get_vanilla_dataset(
+    dset_name: str,
     data_path: str | os.PathLike = "./data",
     *,
     train: bool = True,
+    download: bool = True,
     downsample_size: int | None = None,
 ) -> Dataset:
     """Return the normal "vanilla" MNIST dataset, where the images have only been transformed into tensors.
@@ -94,10 +90,10 @@ def get_vanilla_mnist_dataset(
             ]
         )
 
-    vanilla_dataset = MNIST(
+    vanilla_dataset = DATASET_MAPPING[dset_name](
         root=data_path,
         train=train,
-        download=True,
+        download=download,
         transform=transform,
     )
     assert len(vanilla_dataset) == 60000
@@ -106,10 +102,12 @@ def get_vanilla_mnist_dataset(
 
 
 # ---------------------------- #
-def get_permuted_mnist_dataset(
+def get_permuted_dataset(
+    dset_name: str,
     data_path: str | os.PathLike = "./data",
     *,
     train: bool = True,
+    download: bool = True,
     seed: int = 42,
     downsample_size: int | None = None,
 ) -> Dataset:
@@ -133,8 +131,8 @@ def get_permuted_mnist_dataset(
             ]
         )
 
-    permuted_dataset = MNIST(
-        root=data_path, train=train, download=True, transform=transform
+    permuted_dataset = DATASET_MAPPING[dset_name](
+        root=data_path, train=train, download=download, transform=transform
     )
 
     # assert len(permuted_dataset) == 60000
@@ -143,10 +141,12 @@ def get_permuted_mnist_dataset(
 
 
 # ---------------------------- #
-def get_split_mnist_dataset(
+def get_split_dataset(
+    dset_name: str,
     data_path: str | os.PathLike = "./data",
     *,
     train: bool = True,
+    download: bool = True,
     classes: list[int],
     downsample_size: int | None = None,
 ) -> Dataset:
@@ -166,10 +166,10 @@ def get_split_mnist_dataset(
             ]
         )
 
-    mnist_dataset = MNIST(
+    mnist_dataset = DATASET_MAPPING[dset_name](
         root=data_path,
         train=train,
-        download=True,
+        download=download,
         transform=transform,
     )
     label_mask = torch.isin(mnist_dataset.targets, torch.tensor(classes))
@@ -179,14 +179,14 @@ def get_split_mnist_dataset(
 
 
 # ---------------------------- #
-def get_dataloader_dict(
+def get_split_dataloader_dict(
     dset_name,
     *,
     batch_size: int,
     data_path: str | os.PathLike,
+    train: bool = True,
+    download: bool = True,
     classes_list: list[list[int]] | None = None,
-    seed: int = 42,
-    ptasks: int | None = None,
     downsample_size: int | None = None,
 ) -> dict[DataLoader]:
     """Produces a dictionary of dataloaders, which each dataloader corresponding to a separate task in the CL regime.
@@ -201,78 +201,273 @@ def get_dataloader_dict(
     @param downsample_size: Post-downsizing image dimension of mnist.
     """
 
-    vanilla_mnist_dataset = get_vanilla_mnist_dataset(
-        data_path, downsample_size=downsample_size
-    )
-
-    if dset_name == "pmnist":
-        if ptasks is None:
-            raise ValueError(
-                "Error: have not specified the number of permutated MNIST tasks we want to run."
-            )
-        if seed is None:
-            raise ValueError("No random seed provided for permutation.")
-
-        min_seed = seed
-        max_seed = seed + (ptasks - 1)  # One task should be the unpermuted vanilla set.
-        permutation_seeds = np.arange(min_seed, max_seed, step=1)
-        dataloaders_list = [
-            DataLoader(
-                dataset=get_permuted_mnist_dataset(
-                    data_path=data_path, seed=ps, downsample_size=downsample_size
-                ),
-                batch_size=batch_size,
-                shuffle=True,
-            )
-            for ps in permutation_seeds
-        ]
-        dataloaders_list.append(
-            DataLoader(vanilla_mnist_dataset, batch_size=batch_size, shuffle=True)
+    dataloaders_list = [
+        DataLoader(
+            get_split_dataset(
+                dset_name,
+                data_path=data_path,
+                classes=classes,
+                train=train,
+                download=download,
+                downsample_size=downsample_size,
+            ),
+            batch_size=batch_size,
+            shuffle=not train,
         )
-
-    elif dset_name == "smnist":
-        dataloaders_list = [
-            DataLoader(
-                get_split_mnist_dataset(
-                    data_path=data_path,
-                    classes=classes,
-                    downsample_size=downsample_size,
-                ),
-                batch_size=batch_size,
-                shuffle=True,
-            )
-            for classes in classes_list
-        ]
-
-    else:
-        raise ValueError(f"Unknown key for dataset selection: {dset_name}.")
+        for classes in classes_list
+    ]
 
     dataloaders_dict = {i: dataloader for i, dataloader in enumerate(dataloaders_list)}
 
     return dataloaders_dict
 
 
-class SplitMNIST:
+def get_permuted_dataloader_dict(
+    dset_name,
+    *,
+    batch_size: int,
+    data_path: str | os.PathLike,
+    train: bool = True,
+    download: bool = True,
+    seed: int = 42,
+    ptasks: int | None = None,
+    downsample_size: int | None = None,
+) -> dict[DataLoader]:
+    """Produces a dictionary of dataloaders, which each dataloader corresponding to a separate task in the CL regime."""
+
+    vanilla_dataset = get_vanilla_dataset(
+        dset_name, data_path, downsample_size=downsample_size
+    )
+
+    if ptasks is None:
+        raise ValueError(
+            "Error: have not specified the number of permutated MNIST tasks we want to run."
+        )
+    if seed is None:
+        raise ValueError("No random seed provided for permutation.")
+
+    min_seed = seed
+    max_seed = seed + (ptasks - 1)  # One task should be the unpermuted vanilla set.
+    permutation_seeds = np.arange(min_seed, max_seed, step=1)
+    dataloaders_list = [
+        DataLoader(
+            dataset=get_permuted_dataset(
+                dset_name,
+                data_path=data_path,
+                train=train,
+                download=download,
+                seed=ps,
+                downsample_size=downsample_size,
+            ),
+            batch_size=batch_size,
+            shuffle=True,
+        )
+        for ps in permutation_seeds
+    ]
+    dataloaders_list.append(
+        DataLoader(vanilla_dataset, batch_size=batch_size, shuffle=True)
+    )
+
+    dataloaders_dict = {i: dataloader for i, dataloader in enumerate(dataloaders_list)}
+
+    return dataloaders_dict
+
+
+class SplitSet:
+    dset_name: str
+
     def __new__(
         cls,
         *,
         batch_size: int,
         data_path: str | os.PathLike,
+        train: bool,
+        download: bool,
         classes_list: list[list],
         downsample_size: int | None = None,
     ):
-        return get_dataloader_dict(
-            dset_name="smnist",
+        return get_split_dataloader_dict(
+            dset_name=cls.dset_name,
             batch_size=batch_size,
             data_path=data_path,
+            train=train,
+            download=download,
             classes_list=classes_list,
             downsample_size=downsample_size,
         )
 
 
-class PermutedMNIST:
-    def __init__(self):
-        pass
+class SplitMNIST(SplitSet):
+    dset_name: str = "mnist"
 
-    def __new__(cls):
-        return get_dataloader_dict()
+    def __new__(
+        cls,
+        *,
+        batch_size,
+        data_path,
+        train,
+        download,
+        classes_list,
+        downsample_size=None,
+    ):
+        return super().__new__(
+            cls,
+            batch_size=batch_size,
+            data_path=data_path,
+            train=train,
+            download=download,
+            classes_list=classes_list,
+            downsample_size=downsample_size,
+        )
+
+
+class SplitCIFAR10(SplitSet):
+    dset_name: str = "cifar10"
+
+    def __new__(
+        cls,
+        *,
+        batch_size,
+        data_path,
+        train,
+        download,
+        classes_list,
+        downsample_size=None,
+    ):
+        return super().__new__(
+            cls,
+            batch_size=batch_size,
+            data_path=data_path,
+            train=train,
+            download=download,
+            classes_list=classes_list,
+            downsample_size=downsample_size,
+        )
+
+
+class SplitCIFAR100(SplitSet):
+    dset_name: str = "cifar100"
+
+    def __new__(
+        cls,
+        *,
+        batch_size,
+        data_path,
+        train,
+        download,
+        classes_list,
+        downsample_size=None,
+    ):
+        return super().__new__(
+            cls,
+            batch_size=batch_size,
+            data_path=data_path,
+            train=train,
+            download=download,
+            classes_list=classes_list,
+            downsample_size=downsample_size,
+        )
+
+
+class PermutedSet:
+    dset_name: str
+
+    def __new__(
+        cls,
+        *,
+        batch_size: int,
+        data_path: str | os.PathLike,
+        train: bool,
+        download: bool,
+        seed: int,
+        ptasks: int,
+        downsample_size: int | None = None,
+    ):
+        return get_permuted_dataloader_dict(
+            dset_name=cls.dset_name,
+            batch_size=batch_size,
+            data_path=data_path,
+            train=train,
+            download=download,
+            seed=seed,
+            ptasks=ptasks,
+            downsample_size=downsample_size,
+        )
+
+
+class PermutedMNIST(PermutedSet):
+    dset_name: str = "mnist"
+
+    def __new__(
+        cls,
+        *,
+        batch_size,
+        data_path,
+        train,
+        download,
+        seed,
+        ptasks,
+        downsample_size=None,
+    ):
+        return super().__new__(
+            cls,
+            batch_size=batch_size,
+            data_path=data_path,
+            train=train,
+            download=download,
+            seed=seed,
+            ptasks=ptasks,
+            downsample_size=downsample_size,
+        )
+
+
+class PermutedCIFAR10(PermutedSet):
+    dset_name: str = "cifar10"
+
+    def __new__(
+        cls,
+        *,
+        batch_size,
+        data_path,
+        train,
+        download,
+        seed,
+        ptasks,
+        downsample_size=None,
+    ):
+        return super().__new__(
+            cls,
+            batch_size=batch_size,
+            data_path=data_path,
+            train=train,
+            download=download,
+            seed=seed,
+            ptasks=ptasks,
+            downsample_size=downsample_size,
+        )
+
+
+class PermutedCIFAR100(PermutedSet):
+    dset_name: str = "cifar100"
+
+    def __new__(
+        cls,
+        *,
+        batch_size,
+        data_path,
+        train,
+        download,
+        seed,
+        ptasks,
+        downsample_size=None,
+    ):
+        return super().__new__(
+            cls,
+            batch_size=batch_size,
+            data_path=data_path,
+            train=train,
+            download=download,
+            seed=seed,
+            ptasks=ptasks,
+            downsample_size=downsample_size,
+        )

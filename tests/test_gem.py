@@ -1,7 +1,7 @@
 import unittest
 
 from continax.algorithms import GEM
-from continax.benchmarks.mnist import get_dataloader_dict
+from continax.benchmarks.vision import get_dataloader_dict
 from continax.models import MLP
 
 

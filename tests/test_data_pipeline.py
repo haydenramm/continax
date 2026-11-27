@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from continax.benchmarks.mnist import *
+from continax.benchmarks.vision import *
 
 
 class TestPipeline(unittest.TestCase):

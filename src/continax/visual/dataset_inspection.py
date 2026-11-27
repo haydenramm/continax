@@ -2,11 +2,11 @@ import matplotlib.pyplot as plt
 import torch
 from torch.utils.data import DataLoader, Dataset, Subset
 
-from continax.benchmarks.mnist import (
+from continax.benchmarks.vision import (
     PermuteTransform,
-    get_permuted_mnist_dataset,
-    get_split_mnist_dataset,
-    get_vanilla_mnist_dataset,
+    get_permuted_dataset,
+    get_split_dataset,
+    get_vanilla_dataset,
 )
 
 ######################################
@@ -64,11 +64,11 @@ def visualize_permutation(seed: int = 42) -> None:
 def visualize_pipeline() -> None:
     """Function for sanity-checking the permutations."""
 
-    vanilla_train_set = get_vanilla_mnist_dataset()
-    permuted_train_set = get_permuted_mnist_dataset()
-    permuted_train_set_1 = get_permuted_mnist_dataset(seed=43)
-    zeros_ones_train_set = get_split_mnist_dataset(indices=[0, 1])
-    ones_threes_train_set = get_split_mnist_dataset(indices=[1, 3])
+    vanilla_train_set = get_vanilla_dataset()
+    permuted_train_set = get_permuted_dataset()
+    permuted_train_set_1 = get_permuted_dataset(seed=43)
+    zeros_ones_train_set = get_split_dataset(indices=[0, 1])
+    ones_threes_train_set = get_split_dataset(indices=[1, 3])
 
     visualize_permutation()
     visualize_dataset(dataset=vanilla_train_set, dataset_name="MNIST")
@@ -81,10 +81,8 @@ def visualize_pipeline() -> None:
 # ---------------------------- #
 def inspect_split_loader():
     """Function to make sure that all of the indices in the split loader are correct."""
-    vanilla_train_set = get_vanilla_mnist_dataset()
-    split_train_set = get_split_mnist_dataset(
-        mnist_dataset=vanilla_train_set, indices=[0, 1]
-    )
+    vanilla_train_set = get_vanilla_dataset()
+    split_train_set = get_split_dataset(mnist_dataset=vanilla_train_set, indices=[0, 1])
     split_loader = DataLoader(split_train_set)
     for i, (_, targets) in enumerate(split_loader):
         if i < 20:
