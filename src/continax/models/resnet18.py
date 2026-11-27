@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 
 import equinox as eqx
 import jax
+import jax.random as jr
 
 
 @dataclass
@@ -60,7 +61,7 @@ class ResBlock(eqx.nn.StatefulLayer):
         self.layers = self._build_network(key)
 
     def _build_network(self, key):
-        keys = jax.random.split(key, 3)
+        keys = jr.split(key, 3)
 
         in_channels = self.cfg.in_channels
         out_channels = self.cfg.out_channels
@@ -164,7 +165,7 @@ class ResNet_18(eqx.Module):
 
     def _build_network(self, key):
 
-        keys = jax.random.split(key, 6)
+        keys = jr.split(key, 6)
 
         # CONV1
         conv1 = eqx.nn.Conv2d(
@@ -253,7 +254,7 @@ class ResNet_18(eqx.Module):
     ) -> eqx.nn.Sequential:
         strides = [first_stride] + [1] * (no_blocks - 1)
         layers = []
-        keys = jax.random.split(key, len(strides))
+        keys = jr.split(key, len(strides))
         for i, s in enumerate(strides):
             block_cfg = replace(
                 cfg,

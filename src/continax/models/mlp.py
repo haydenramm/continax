@@ -2,6 +2,7 @@ from dataclasses import dataclass, replace
 
 import equinox as eqx
 import jax
+import jax.random as jr
 
 # Dictionary of mappings from activation selection to nn Module
 
@@ -13,46 +14,58 @@ class MLPCfg:
 
 
 class MLP(eqx.Module):
+    layers: list
+    cfg: MLPCfg
+
     def __init__(
         self,
+        key,
         cfg: MLPCfg | dict | None = None,
     ) -> None:
         """Initialization function for Multilayer Perceptron Model."""
 
-        self.cfg = replace(
-            MLPCfg(),
-            cfg,
-        )
-        super().__init__(cfg)
+        if cfg is not None:
+            self.cfg = replace(
+                MLPCfg(),
+                **cfg.__dict__,
+            )
+        else:
+            self.cfg = MLPCfg()
 
-        self._build_net()
+        self.layers = self._build_net(key)
 
-    def _build_net(self) -> None:
+    def _build_net(self, key) -> None:
         """Constructs the network as a nn.Sequential module."""
 
+        keys = jr.split(key, len(self.cfg.layer_sizes))
         layers = []
 
         for i in range(len(self.cfg.layer_sizes) - 2):
             layers.append(
-                eqx.nn.Linear(self.cfg.layer_sizes[i], self.cfg.layer_sizes[i + 1])
+                eqx.nn.Linear(
+                    self.cfg.layer_sizes[i], self.cfg.layer_sizes[i + 1], key=keys[i]
+                )
             )
             layers.append(self.cfg.activation)
         layers.append(
             eqx.nn.Linear(
-                self.cfg.layer_sizes[-2], self.cfg.layer_sizes[-1], bias=False
+                self.cfg.layer_sizes[-2],
+                self.cfg.layer_sizes[-1],
+                use_bias=False,
+                key=keys[-1],
             )
         )
 
-        self.sequential = eqx.nn.Sequential(*layers)
+        return layers
 
-    def forward(self, x: jax.Array) -> jax.Array:
+    def __call__(self, x: jax.Array) -> jax.Array:
         """
         Forward pass for the network. Note: returns the logits,
         not the probabilities.
 
         @param x:    Input (data) tensor.
-        @return out: Logits (pre-softmax) across all classes.
         """
-        out = x.view(x.shape[0], -1)
-        out = self.sequential(out)
-        return out
+        x = x.flatten()
+        for layer in self.layers:
+            x = layer(x)
+        return x

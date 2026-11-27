@@ -1,4 +1,3 @@
-import jax
 import optax
 
 import continax as ctx
@@ -8,7 +7,7 @@ LR = 1e-2
 optimizer = optax.adam(LR)  # select optimizer
 loss = optax.losses.safe_softmax_cross_entropy  # select loss criterion
 
-km, kd = jax.random.split(jax.random.key(0))
+km, kd = jr.split(jr.key(0))
 
 # load model and specify hyperparameters
 

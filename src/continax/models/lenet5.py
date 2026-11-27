@@ -38,7 +38,7 @@ class LeNet5(eqx.Module):
         self.layers = self._build_network(key)
 
     def _build_network(self, key):
-        kc1, kc2, kl1, kl2, kl3 = jax.random.split(key, 5)
+        kc1, kc2, kl1, kl2, kl3 = jr.split(key, 5)
         conv1 = eqx.nn.Conv2d(
             key=kc1,
             in_channels=self.cfg.in_channels,
@@ -121,4 +121,4 @@ class LeNet5(eqx.Module):
 
 if __name__ == "__main__":
     lenet5_cfg = {"in_channels": 1, "no_classes": 10, "img_size": 784}
-    net = LeNet5(key=jax.random.key(0), cfg=lenet5_cfg)
+    net = LeNet5(key=jr.key(0), cfg=lenet5_cfg)
