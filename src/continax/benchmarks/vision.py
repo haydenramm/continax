@@ -5,10 +5,12 @@ I have tried to use as much of the existing PyTorch infrastructure as possible.
 
 import os
 
+import jax.numpy as jnp
 import numpy as np
 import torch
 import torchvision
-from torch.utils.data import DataLoader, Dataset, Subset
+from jax.tree_util import tree_map
+from torch.utils.data import DataLoader, Dataset, Subset, default_collate
 from torchvision.datasets import CIFAR10, CIFAR100, MNIST, FashionMNIST
 
 from continax.transforms import PermuteTransform
@@ -26,6 +28,16 @@ DATASET_SIZE_MAPPING = {
     "cifar100": (3, 32, 32),
     "fmnist": (1, 28, 28),
 }
+
+# Special JAX stuff
+
+
+def numpy_collate(batch):
+    return tree_map(np.asarray, default_collate(batch))
+
+
+def cast(pic):
+    return np.array(pic, dtype=jnp.float32)
 
 
 #####################
@@ -55,6 +67,7 @@ def get_vanilla_dataset(
             [
                 torchvision.transforms.ToTensor(),
                 torchvision.transforms.Resize((downsample_size, downsample_size)),
+                cast,
             ]
         )
 
@@ -92,17 +105,15 @@ def get_permuted_dataset(
         img_size = downsample_size
 
     transform = torchvision.transforms.Compose(
-        [
-            torchvision.transforms.ToTensor(),
-            PermuteTransform(img_size=img_size, seed=seed),
-        ]
+        [PermuteTransform(img_size=img_size, seed=seed), cast]
     )
     if downsample_size is not None:
         transform = torchvision.transforms.Compose(
             [
-                torchvision.transforms.Resize((downsample_size, downsample_size)),
                 torchvision.transforms.ToTensor(),
+                torchvision.transforms.Resize((downsample_size, downsample_size)),
                 PermuteTransform(img_size=downsample_size, seed=seed),
+                cast,
             ]
         )
 
@@ -138,6 +149,7 @@ def get_split_dataset(
             [
                 torchvision.transforms.ToTensor(),
                 torchvision.transforms.Resize((downsample_size, downsample_size)),
+                cast,
             ]
         )
 
@@ -193,6 +205,7 @@ def get_split_dataloader_dict(
             ),
             batch_size=batch_size,
             shuffle=not train,
+            collate_fn=numpy_collate,
         )
         for classes in classes_list
     ]
@@ -241,11 +254,17 @@ def get_permuted_dataloader_dict(
             ),
             batch_size=batch_size,
             shuffle=True,
+            collate_fn=numpy_collate,
         )
         for ps in permutation_seeds
     ]
     dataloaders_list.append(
-        DataLoader(vanilla_dataset, batch_size=batch_size, shuffle=True)
+        DataLoader(
+            vanilla_dataset,
+            batch_size=batch_size,
+            collate_fn=numpy_collate,
+            shuffle=True,
+        )
     )
 
     dataloaders_dict = {i: dataloader for i, dataloader in enumerate(dataloaders_list)}

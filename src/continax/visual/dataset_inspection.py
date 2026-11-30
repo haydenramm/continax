@@ -1,3 +1,4 @@
+import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import torch
 from torch.utils.data import DataLoader, Dataset, Subset
@@ -35,8 +36,8 @@ def visualize_dataset(
         sample_idx = torch.randint(len(dataset), size=(1,), generator=generator).item()
         img, label = dataset[sample_idx]
         fig.add_subplot(rows, cols, i)
-        img = img.permute(1, 2, 0)
-        plt.imshow(img.squeeze(0), cmap="gray")
+        img = jnp.permute_dims(img, (1, 2, 0))
+        plt.imshow(img)
         plt.title(label=label)
     fig.suptitle(dataset_name)
     plt.show()
