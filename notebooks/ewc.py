@@ -27,6 +27,8 @@ ruleB = lambda x: x[:, 1] < 0
 XA, yA = make_task(kA, (-2.0, 0.0), ruleA)
 XB, yB = make_task(kB, (2.0, 0.0), ruleB)
 
+print(yA)
+
 XA_te, yA_te = make_task(kA2, (-2.0, 0.0), ruleA)
 XB_te, yB_te = make_task(kB2, (2.0, 0.0), ruleB)
 

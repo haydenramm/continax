@@ -29,6 +29,13 @@ DATASET_SIZE_MAPPING = {
     "fmnist": (1, 28, 28),
 }
 
+DATASET_CLASSES_MAPPING = {
+    "mnist": 10,
+    "cifar10": 10,
+    "cifar100": 100,
+    "fmnist": 10,
+}
+
 # Special JAX stuff
 
 

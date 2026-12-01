@@ -1,3 +1,4 @@
+import jax.random as jr
 import optax
 
 import continax as ctx

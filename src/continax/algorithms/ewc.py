@@ -1,116 +1,124 @@
-"""
-Implementation of Elastic Weight Consolidation (EWC) as per Kirkpatrick et al. (2017) [arXiv:1612.00796v2]
-Using some help (with significant modifications) from Moskomule (https://github.com/moskomule/ewc.pytorch/tree/master)
-"""
+import jax
+import jax.numpy as jnp
+import optax
 
-import torch
-import torch.nn.functional as F
-from nngeometry import FIM
-from nngeometry.object.pspace import PMatDiag, PVector
-from torch import nn
-from torch.utils.data import DataLoader
-
-from continax.algorithms import Algorithm
+from continax.benchmarks import SplitMNIST
+from continax.models import MLP, MLPCfg
 
 
-class EWC(Algorithm):
-    def __init__(
-        self, model: nn.Module, dataloader_dict: dict[DataLoader], *, lamda: float
-    ):
-        """Initialization function for Elastic Weight Consolidation.
+class EWC:
+    def __init__(self, model, dataloader_dict, *, lam):
+        self.model = model
+        self.dataloader_dict = dataloader_dict
+        self.lam = lam
 
-        @param model: The model which we want to train via EWC.
-        @param dataloaders: List of dataloaders, with one dataloader per task.
-        @param lamda: Hyperparameter for balancing CE loss and regularization terms.
-        """
-        super().__init__(model=model, dataloaders=dataloader_dict)
-        self.parameter_history: dict[str, PVector] = {}
-        self.lamda = lamda
-        self.fisher = self._diag_fisher()
+        self.old_thetas = []
 
-    def _diag_fisher(self, loader: DataLoader, device) -> PMatDiag:
-        """Calculates the (diagonal) Fisher information matrix for the parameters.
-
-        @param loader: Dataloader object containing training data.
-        @param device: Either GPU via cuda or the cpu depending on availability.
-        """
-        diag_fisher = FIM(
-            model=self.model,
-            loader=loader,
-            variant="classif_logits",  # interpreting model output as logits.
-            representation=PMatDiag,
+    @staticmethod
+    @jax.jit
+    def ewc_penalty(model, old_model, fisher_diag, lam):
+        penalty = jax.tree.map(
+            lambda f, t, ot: jnp.sum(f * (t - ot) ** 2), fisher_diag, model, old_model
         )
-        diag_fisher.to(device)
-        return diag_fisher
+        return 0.5 * lam * sum(jax.tree.leaves(penalty))
 
-    def run_continual_learning_loop(self, epochs_per_task: int, device) -> None:
-        """Runs the continual learning loop across multiple tasks.
+    @staticmethod
+    @jax.jit
+    def ce_loss(model, X, y):
+        logits = jax.vmap(model)(X)
+        acc = jnp.mean(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
+        return jnp.mean(optax.softmax_cross_entropy(logits, y)), acc
 
-        @param epochs_per_task: The number of epochs of gradient descent which we will perform on each task.
-        @param device: Either GPU via cuda or the cpu depending on availability.
-        """
+    def validate_single_task(self, loader):
+        acc = 0.0
+        for imgs, labels in loader:
+            logits = jax.jit(jax.vmap)(self.model)(imgs)
+            acc += jnp.mean(jnp.argmax(logits, 1) == labels)
+        return acc / len(loader)
 
-        for i, d_loader in self.dataloader_dict.items():
-            self._train_single_task(
-                n_epochs=epochs_per_task, dataloader=d_loader, task_idx=i, device=device
+    def train_single_task(self, loader, no_classes, epochs, lr=1e-2):
+        opt = optax.adam(lr)
+
+        @jax.jit
+        def step_ce(model, state, imgs, labels):
+            (batch_loss, acc), g = jax.value_and_grad(
+                self.ce_loss, argnums=0, has_aux=True
+            )(model, imgs, labels)
+            updates, state = opt.update(g, state)
+            return optax.apply_updates(model, updates), state, batch_loss, acc
+
+        @jax.jit
+        def step_ewc(model, state, old_model, imgs, labels, lam):
+
+            def calculate_fisher_diag(model, X, y):
+                g, _ = jax.grad(self.ce_loss, has_aux=True)(model, X, y)
+                fisher_diag = jax.tree.map(lambda g: g * g, g)
+                return fisher_diag
+
+            fisher_diag = calculate_fisher_diag(old_model, imgs, labels)
+            loss, g = jax.value_and_grad(self.ewc_penalty)(
+                model, old_model, fisher_diag, lam
             )
+            updates, state = opt.update(g, state)
+            return optax.apply_updates(model, updates), state, loss
 
-            # Store parameter values at end of task for future EWC objectives.
-            self.parameter_history[i] = PVector.from_model(self.model)
-
-    def regularization_penalty(self, loader: DataLoader, device) -> torch.Tensor:
-        """Calculates the classic EWC regularization penalty term using the diagonal Fisher information matrix.
-
-        @param loader: Dataloader object containing training set, used to calculate FIM.
-        @param device: Either GPU via cuda or the cpu depending on availability.
-        @returns: loss: Loss from regularization penalties.
-        """
-        loss = 0
-
-        # Convert model weights to vector.
-        w = PVector.from_model(self.model)
-
-        # Get diagonal approximation of fisher matrix.
-        fisher_diag = self._diag_fisher(loader=loader, device=device)
-        for theta in self.parameter_history.values():
-            # One regularization penalty per previous obtained value of theta.
-            loss += fisher_diag.vTMv(w - theta)
-
-        return loss
-
-    def _train_single_task(
-        self,
-        n_epochs: int,
-        dataloader: DataLoader,
-        device,
-        task_idx: str | int | None = None,
-    ) -> None:
-        """Performs optimization for a single task in the continual learning regimen.
-
-        @param n_epochs: Number of epochs of gradient descent.
-        @param dataloader: Dataloader object containing training data.
-        @param device: Either GPU via cuda or CPU. Data will be loaded onto this device.
-        @param task_idx: Label to index the task. This is entirely for our benefit.
-        """
-
-        optimizer = torch.optim.SGD(params=self.model.parameters())
-        for epoch in range(1, n_epochs + 1):
-            for imgs, labels in dataloader:
-                imgs.to(device)
-                labels.to(device)
-                optimizer.zero_grad()
-                logits = self.model(imgs)
-
-                # Loss = L_CE + L_EWC
-                loss = F.cross_entropy(logits, labels)
-                loss += (
-                    0.5
-                    * self.lamda
-                    * self.regularization_penalty(loader=dataloader, device=device)
+        state = opt.init(self.model)
+        for epoch in range(1, epochs + 1):
+            loss = 0.0
+            epoch_acc = 0.0
+            for imgs, labels in loader:
+                labels = jax.nn.one_hot(labels, no_classes)
+                self.model, state, batch_loss, acc = step_ce(
+                    self.model, state, imgs, labels
                 )
 
-                loss.backward()
-                optimizer.step()
+                for old_model in self.old_thetas:
+                    self.model, state, ewc_loss = step_ewc(
+                        self.model, state, old_model, imgs, labels, self.lam
+                    )
+                    batch_loss += ewc_loss
 
-            if epoch == 1 or epoch % 5 == 0:
-                print(f"Loss at epoch {epoch}, task {task_idx}:")
+                loss += jnp.mean(batch_loss)
+                epoch_acc += acc
+
+            epoch_acc = epoch_acc / len(loader)
+            if epoch % 10 == 0 or epoch == 1:
+                print(
+                    f"Epoch {epoch} --- loss: {loss / len(loader):.4f}, acc: {epoch_acc:.4f}"
+                )
+            # for j, p_loader in
+
+        self.old_thetas.append(self.model)
+
+    def run_continual_learning_loop(self, epochs: int | list):
+
+        if isinstance(epochs, int):
+            epochs = [epochs for i in range(len(self.dataloader_dict))]
+        if isinstance(epochs, list) and len(epochs) != len(self.dataloader_dict):
+            raise ValueError(
+                "If passing epoch numbers as list, list have same number of entries as tasks in the dataloader."
+            )
+
+        for i, (loader, no_classes) in self.dataloader_dict.items():
+            print(f"task {i}")
+            self.train_single_task(loader, no_classes, epochs[i])
+
+            for j, (previous_loader, _) in self.dataloader_dict.items():
+                if j < i:
+                    val_accuracy = self.validate_single_task(loader=previous_loader)
+                    print(f"Accuracy on task {j}: {val_accuracy:.4f}")
+
+
+if __name__ == "__main__":
+    splitmnist_dict = SplitMNIST(
+        batch_size=256,
+        data_path="./data",
+        train=True,
+        download=False,
+        classes_list=[[0, 1], [2, 3], [4, 5]],
+        downsample_size=14,
+    )
+    cfg = MLPCfg(layer_sizes=(14 * 14, 32, 32, 10))
+    net = MLP(key=jax.random.key(0), cfg=cfg)
+    algo = EWC(net, splitmnist_dict, lam=1e3)
+    algo.run_continual_learning_loop(epochs=5)
