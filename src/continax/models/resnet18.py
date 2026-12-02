@@ -7,28 +7,26 @@ https://arxiv.org/pdf/1512.03385
 """
 
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 import equinox as eqx
 import jax
 import jax.random as jr
 
 
-@dataclass
-class ResNetCfg:
-    img_size: int | None = None
-    in_channels: int | None = None
-    activation: callable = jax.nn.relu
-    no_classes: int | None = None
+class ResNetCfg(eqx.Module):
+    img_size: int | None = eqx.field(default=None, static=True)
+    in_channels: int | None = eqx.field(default=None, static=True)
+    activation: callable = eqx.field(default=jax.nn.relu, static=True)
+    no_classes: int | None = eqx.field(default=None, static=True)
 
 
-@dataclass
-class ResBlockCfg:
-    in_channels: int | None = None
-    out_channels: int | None = None
+class ResBlockCfg(eqx.Module):
+    in_channels: int | None = eqx.field(default=None, static=True)
+    out_channels: int | None = eqx.field(default=None, static=True)
     activation: callable = jax.nn.relu
-    kernel_size: int = 3
-    stride: int = 2
+    kernel_size: int = eqx.field(default=3, static=True)
+    stride: int = eqx.field(default=2, static=True)
 
 
 class CustomIdentity(eqx.nn.StatefulLayer):

@@ -1,4 +1,4 @@
-from dataclasses import dataclass, fields, replace
+from dataclasses import fields, replace
 
 import einops
 import equinox as eqx
@@ -7,32 +7,29 @@ import jax.numpy as jnp
 import jax.random as jr
 
 
-@dataclass
-class ViTCfg:
-    embedding_dim: int = 512
-    hidden_dim: int = 256
-    num_heads: int = 8
-    num_layers: int = 6
-    dropout_rate: float | None = None
-    patch_size: int = 4
-    num_patches: int = 64
-    num_classes: int = 10
-    input_channels: int = 1
+class ViTCfg(eqx.Module):
+    embedding_dim: int = eqx.field(default=512, static=True)
+    hidden_dim: int = eqx.field(default=256, static=True)
+    num_heads: int = eqx.field(default=8, static=True)
+    num_layers: int = eqx.field(default=6, static=True)
+    dropout_rate: float | None = eqx.field(default=None, static=True)
+    patch_size: int = eqx.field(default=4, static=True)
+    num_patches: int = eqx.field(default=64, static=True)
+    num_classes: int = eqx.field(default=10, static=True)
+    input_channels: int = eqx.field(default=1, static=True)
 
 
-@dataclass
-class PatchEmbeddingCfg:
-    input_channels: int = 1
-    output_shape: int | None = None
-    patch_size: int = None
+class PatchEmbeddingCfg(eqx.Module):
+    input_channels: int = eqx.field(default=1, static=True)
+    output_shape: int | None = eqx.field(default=None, static=True)
+    patch_size: int | None = eqx.field(default=None, static=True)
 
 
-@dataclass
-class AttentionBlockCfg:
-    input_shape: int | None = None
-    hidden_dim: int | None = None
-    num_heads: int | None = None
-    dropout_rate: float | None = None
+class AttentionBlockCfg(eqx.Module):
+    input_shape: int | None = eqx.field(default=None, static=True)
+    hidden_dim: int | None = eqx.field(default=None, static=True)
+    num_heads: int | None = eqx.field(default=None, static=True)
+    dropout_rate: float | None = eqx.field(default=None, static=True)
 
 
 class PatchEmbedding(eqx.Module):

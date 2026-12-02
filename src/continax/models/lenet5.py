@@ -3,18 +3,18 @@ Custom implementation of the LeNet 5 architecture.
 """
 
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 import equinox as eqx
 import jax
+import jax.random as jr
 
 
-@dataclass
-class LeNet5Cfg:
-    img_size: int | None = None
-    in_channels: int | None = None
-    activation: callable = jax.nn.relu
-    no_classes: int | None = None
+class LeNet5Cfg(eqx.Module):
+    img_size: int = eqx.field(default=None, static=True)
+    in_channels: int = eqx.field(default=None, static=True)
+    activation: callable = eqx.field(default=jax.nn.relu, static=True)
+    no_classes: int = eqx.field(default=None, static=True)
 
 
 class LeNet5(eqx.Module):
