@@ -12,11 +12,11 @@ from torch import nn
 from torch.func import functional_call
 from torch.utils.data import ConcatDataset, DataLoader, random_split
 
-from continax.algorithms import VariationalAlgorithm
+from continax.algorithms import Algorithm
 from continax.functional import softplus
 
 
-class VCL(VariationalAlgorithm):
+class VCL(Algorithm):
     """Implementation of Variational Continual Learning (VCL)."""
 
     def __init__(

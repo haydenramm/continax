@@ -3,26 +3,23 @@ import jax
 import jax.numpy as jnp
 import optax
 
+from continax.algorithms import Algorithm
 from continax.benchmarks import SplitMNIST
 from continax.models import MLP, MLPCfg
 
 
-class EWC:
+class EWC(Algorithm):
     def __init__(
         self,
         model: eqx.Module,
-        opt,
         dataloader_dict: dict,
-        no_classes: int,
+        optimizer,
         *,
         lam: float,
     ):
-        self.model = model
-        self.dataloader_dict = dataloader_dict
+        super().__init__(model, dataloader_dict, optimizer)
         self.lam = lam
         self.old_thetas = []
-        self.no_classes = no_classes
-        self.opt = opt
 
     @staticmethod
     @eqx.filter_jit
@@ -38,13 +35,6 @@ class EWC:
             lambda f, t, ot: jnp.sum(f * (t - ot) ** 2), fisher_diag, model, old_model
         )
         return 0.5 * lam * sum(jax.tree.leaves(penalty))
-
-    def validate_single_task(self, loader):
-        acc = 0.0
-        for imgs, labels in loader:
-            logits = jax.jit(jax.vmap(self.model))(imgs)
-            acc += jnp.mean(jnp.argmax(logits, 1) == labels)
-        return acc / len(loader)
 
     def train_single_task(self, loader, epochs):
 
@@ -77,7 +67,7 @@ class EWC:
             loss = 0.0
             epoch_acc = 0.0
             for imgs, labels in loader:
-                labels = jax.nn.one_hot(labels, self.no_classes)
+                labels = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
                 self.model, state, batch_loss, acc = step_ce(
                     self.model, state, imgs, labels
                 )
@@ -99,24 +89,6 @@ class EWC:
             # for j, p_loader in
 
         self.old_thetas.append(self.model)
-
-    def run_continual_learning_loop(self, epochs: int | list):
-
-        if isinstance(epochs, int):
-            epochs = [epochs for i in range(len(self.dataloader_dict))]
-        if isinstance(epochs, list) and len(epochs) != len(self.dataloader_dict):
-            raise ValueError(
-                "If passing epoch numbers as list, list have same number of entries as tasks in the dataloader."
-            )
-
-        for i, loader in self.dataloader_dict.items():
-            print(f"task {i}")
-            self.train_single_task(loader, epochs[i])
-
-            for j, previous_loader in self.dataloader_dict.items():
-                if j < i:
-                    val_accuracy = self.validate_single_task(loader=previous_loader)
-                    print(f"Accuracy on task {j}: {val_accuracy:.4f}")
 
 
 if __name__ == "__main__":

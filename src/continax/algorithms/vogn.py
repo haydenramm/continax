@@ -22,10 +22,10 @@ import torch.nn.functional as F
 from torch import nn
 from torch.utils.data import DataLoader
 
-from continax.algorithms.algorithm import VariationalAlgorithm
+from continax.algorithms.algorithm import Algorithm
 
 
-class VOGN(VariationalAlgorithm):
+class VOGN(Algorithm):
     def __init__(
         self,
         model: nn.Module,

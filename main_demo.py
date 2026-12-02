@@ -8,22 +8,27 @@ LR = 1e-2
 optimizer = optax.adam(LR)  # select optimizer
 loss = optax.losses.safe_softmax_cross_entropy  # select loss criterion
 
-km, kd = jr.split(jr.key(0))
-
 # load model and specify hyperparameters
-
-cfg = {"in_chans": 1, "out_dims": 10}
-model = ctx.models.LeNet5(key=km, cfg=cfg)
+cfg = ctx.models.MLPCfg(layer_sizes=(14 * 14, 32, 32, 10))
+km = jr.key(0)
+model = ctx.models.MLP(key=km, cfg=cfg)
 
 # Load dictionary of datasets
-dataloaders_dict = ctx.benchmarks.SplitMNIST(key=kd, tasks=[[0, 1], [3, 4], [5, 6]])
-epochs_per_task = 10
+dataloader_dict = ctx.benchmarks.SplitMNIST(
+    batch_size=256,
+    classes_list=[[0, 1], [3, 4], [5, 6]],
+    downsample_size=14,
+    data_path="./data",
+    train=True,
+    download=False,
+)
+epochs_per_task = 5
 
 algo = ctx.algorithms.EWC(
     model=model,
     optimizer=optimizer,
-    dataloaders_dict=dataloaders_dict,
-    loss=loss,
+    dataloader_dict=dataloader_dict,
+    lam=1e3,
 )
 
 model, loss_stats = algo.run_continual_learning_loop(epochs=epochs_per_task)
