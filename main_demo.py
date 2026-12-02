@@ -6,7 +6,6 @@ import continax as ctx
 LR = 1e-2
 
 optimizer = optax.adam(LR)  # select optimizer
-loss = optax.losses.safe_softmax_cross_entropy  # select loss criterion
 
 # load model and specify hyperparameters
 cfg = ctx.models.MLPCfg(layer_sizes=(14 * 14, 32, 32, 10))
@@ -22,7 +21,7 @@ dataloader_dict = ctx.benchmarks.SplitMNIST(
     train=True,
     download=False,
 )
-epochs_per_task = 5
+epochs_per_task = 5  # or epochs = [5, 5, 5]
 
 algo = ctx.algorithms.EWC(
     model=model,
