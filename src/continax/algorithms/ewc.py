@@ -36,7 +36,7 @@ class EWC(Algorithm):
         )
         return 0.5 * lam * sum(jax.tree.leaves(penalty))
 
-    def train_single_task(self, loader, epochs):
+    def train_single_task(self, idx, loader, epochs):
 
         @staticmethod
         @eqx.filter_jit
@@ -62,12 +62,19 @@ class EWC(Algorithm):
             updates, state = self.opt.update(g, state)
             return optax.apply_updates(model, updates), state, loss
 
+        old_task_stats = {i: {"accs": [], "losses": []} for i in range(idx)}
+        current_accs = []
+        current_losses = []
+
         state = self.opt.init(eqx.filter(self.model, eqx.is_array))
         for epoch in range(1, epochs + 1):
             loss = 0.0
             epoch_acc = 0.0
+
+            # TRAIN ON CURRENT TASK
             for imgs, labels in loader:
                 labels = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
+
                 self.model, state, batch_loss, acc = step_ce(
                     self.model, state, imgs, labels
                 )
@@ -81,14 +88,25 @@ class EWC(Algorithm):
                 loss += jnp.mean(batch_loss)
                 epoch_acc += acc
 
-            epoch_acc = epoch_acc / len(loader)
-            if epoch % 10 == 0 or epoch == 1:
-                print(
-                    f"Epoch {epoch} --- loss: {loss / len(loader):.4f}, acc: {epoch_acc:.4f}"
+            # VALIDATE ON OLD TASK
+            for j in range(idx):
+                acc_j, loss_j = self.validate_single_task(
+                    loader=self.dataloader_dict[j]
                 )
-            # for j, p_loader in
+                old_task_stats[j]["accs"].append(acc_j)
+                old_task_stats[j]["losses"].append(loss_j)
+
+            epoch_acc = epoch_acc / len(loader)
+            loss = loss / len(loader)
+            if epoch % 10 == 0 or epoch == 1:
+                print(f"Epoch {epoch} --- loss: {loss:.4f}, acc: {epoch_acc:.4f}")
+
+            current_accs.append(epoch_acc)
+            current_losses.append(loss)
 
         self.old_thetas.append(self.model)
+
+        return current_accs, current_losses, old_task_stats
 
 
 if __name__ == "__main__":

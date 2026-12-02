@@ -31,4 +31,5 @@ algo = ctx.algorithms.EWC(
     lam=1e3,
 )
 
-model, loss_stats = algo.run_continual_learning_loop(epochs=epochs_per_task)
+model = algo.run_continual_learning_loop(epochs=epochs_per_task)
+algo.display_stats()

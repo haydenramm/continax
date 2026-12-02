@@ -2,15 +2,35 @@
 Plotting methods, etc.
 """
 
+import jax.numpy as jnp
 import matplotlib.pyplot as plt
-from torch import nn
 
 
 class Visualizer:
     """Class for producing visual plots of the model prediction."""
 
-    def __init__(self, model: nn.Module):
-        self.model = model
+    def __init__(self, stats: dict, epochs: list):
+        self.stats = stats
+        self.epochs = epochs
+
+    def plot(self):
+        fig, axs = plt.subplots()
+        no_tasks = len(self.stats)
+        total_epochs = sum(self.epochs)
+
+        x = jnp.arange(total_epochs)
+
+        for i in range(no_tasks):
+            axs.plot(x, self.stats[i]["accs"], label=f"task {i}")
+
+        axs.legend()
+
+        offset = 0
+        for e in self.epochs:
+            offset += e
+            axs.vlines(x=offset, ymin=0, ymax=1, colors="k", linestyles="--")
+
+        plt.show()
 
 
 class VCLVisualizer(Visualizer):
