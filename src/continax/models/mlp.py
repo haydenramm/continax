@@ -1,4 +1,4 @@
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 import equinox as eqx
 import jax
@@ -7,10 +7,9 @@ import jax.random as jr
 # Dictionary of mappings from activation selection to nn Module
 
 
-@dataclass
-class MLPCfg:
-    layer_sizes: tuple[int] = (784, 512, 512, 10)
-    activation: callable = jax.nn.relu
+class MLPCfg(eqx.Module):
+    layer_sizes: tuple[int] = eqx.field(static=True, default=(784, 512, 512, 10))
+    activation: callable = eqx.field(default=jax.nn.relu, static=True)
 
 
 class MLP(eqx.Module):
@@ -46,7 +45,6 @@ class MLP(eqx.Module):
                     self.cfg.layer_sizes[i], self.cfg.layer_sizes[i + 1], key=keys[i]
                 )
             )
-            layers.append(self.cfg.activation)
         layers.append(
             eqx.nn.Linear(
                 self.cfg.layer_sizes[-2],
@@ -66,6 +64,8 @@ class MLP(eqx.Module):
         @param x:    Input (data) tensor.
         """
         x = x.flatten()
-        for layer in self.layers:
+        for layer in self.layers[:-1]:
             x = layer(x)
+            x = self.cfg.activation(x)
+        x = self.layers[-1](x)
         return x

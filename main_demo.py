@@ -19,12 +19,11 @@ model = ctx.models.LeNet5(key=km, cfg=cfg)
 dataloaders_dict = ctx.benchmarks.SplitMNIST(key=kd, tasks=[[0, 1], [3, 4], [5, 6]])
 epochs_per_task = 10
 
-algo = ctx.algorithms.VCL(
+algo = ctx.algorithms.EWC(
     model=model,
     optimizer=optimizer,
     dataloaders_dict=dataloaders_dict,
-    epochs_per_task=epochs_per_task,
     loss=loss,
 )
 
-model, loss_stats = algo.run_continual_learning_loop()
+model, loss_stats = algo.run_continual_learning_loop(epochs=epochs_per_task)
