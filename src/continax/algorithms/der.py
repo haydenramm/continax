@@ -5,5 +5,5 @@ class DER(Algorithm):
     pass
 
 
-class DER_plusplus(Algorithm):
+class DERPlusPlus(Algorithm):
     pass

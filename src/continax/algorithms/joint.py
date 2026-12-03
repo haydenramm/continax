@@ -1,0 +1,95 @@
+import equinox as eqx
+import jax
+import jax.numpy as jnp
+import optax
+from torch.utils.data import ConcatDataset, DataLoader
+
+from continax.algorithms import Algorithm
+from continax.benchmarks.vision import numpy_collate
+
+
+class Joint(Algorithm):
+    def __init__(self, model, dataloader_dict, optimizer):
+        super().__init__(model, dataloader_dict, optimizer)
+        self.combined_stats = {"accs": [], "losses": []}
+        self.combined_loader = self._combine_loaders(dataloader_dict)
+
+    def _combine_loaders(self, dataloader_dict: dict):
+
+        batch_size = dataloader_dict[0].batch_size
+        datasets = [d_loader.dataset for d_loader in dataloader_dict.values()]
+
+        unified_dataset = ConcatDataset(datasets)
+        combined_loader = DataLoader(
+            unified_dataset,
+            batch_size=batch_size,
+            shuffle=True,
+            collate_fn=numpy_collate,
+        )
+        return combined_loader
+
+    def validate_all_tasks(self):
+        # VALIDATE ON OLD TASK
+        for j in range(len(self.dataloader_dict)):
+            acc_j, loss_j = self.validate_single_task(loader=self.dataloader_dict[j])
+            self.stats[j]["accs"].append(acc_j)
+            self.stats[j]["losses"].append(loss_j)
+
+    def train_single_task(self, epochs):
+
+        @eqx.filter_jit
+        def step_ce(model, state, imgs, labels):
+            (batch_loss, acc), g = jax.value_and_grad(
+                self.ce_loss, argnums=0, has_aux=True
+            )(model, imgs, labels)
+            updates, state = self.opt.update(g, state)
+            return optax.apply_updates(model, updates), state, batch_loss, acc
+
+        current_accs = []
+        current_losses = []
+
+        loader = self.combined_loader
+
+        state = self.opt.init(eqx.filter(self.model, eqx.is_array))
+        for epoch in range(1, epochs + 1):
+            loss = 0.0
+            epoch_acc = 0.0
+
+            for imgs, labels in loader:
+                labels = self.one_hot(labels)
+
+                self.model, state, batch_loss, acc = step_ce(
+                    self.model, state, imgs, labels
+                )
+
+                loss += jnp.mean(batch_loss)
+                epoch_acc += acc
+
+            self.validate_all_tasks()
+            epoch_acc = epoch_acc / len(loader)
+            loss = loss / len(loader)
+            if epoch % 10 == 0 or epoch == 1:
+                print(f"Epoch {epoch} --- loss: {loss:.4f}, acc: {epoch_acc:.4f}")
+
+            current_accs.append(epoch_acc)
+            current_losses.append(loss)
+
+        return current_accs, current_losses
+
+    def run_continual_learning_loop(self, epochs: int | list) -> eqx.Module:
+
+        no_tasks = len(self.dataloader_dict)
+        if isinstance(epochs, int):
+            epochs = [epochs for i in range(no_tasks)]
+        if isinstance(epochs, list) and len(epochs) != len(self.dataloader_dict):
+            raise ValueError(
+                "If passing epoch numbers as list, list have same number of entries as tasks in the dataloader."
+            )
+
+        print("Joint Task")
+        current_accs, current_losses = self.train_single_task(epochs[0])
+        self.combined_stats["accs"] = current_accs
+        self.combined_stats["losses"] = current_losses
+
+        self.epochs = epochs
+        return self.model
