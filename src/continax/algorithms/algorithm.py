@@ -1,22 +1,26 @@
 from abc import ABC, abstractmethod
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import optax
+from torch.utils.data import DataLoader
 
 from continax.visual import Visualizer
 
 
 class Algorithm(ABC):
-    def __init__(self, model, dataloader_dict, optimizer):
+    def __init__(
+        self, model: eqx.Module, dataloader_dict: dict[DataLoader], optimizer: callable
+    ):
         super().__init__()
         self.model = model
         self.dataloader_dict = dataloader_dict
         self.opt = optimizer
 
-    @abstractmethod
-    def train_single_task(self, idx, loader, epochs):
-        pass
+        self.stats = {
+            k: {"accs": [], "losses": []} for k in range(len(dataloader_dict))
+        }
 
     def display_stats(self):
         if self.stats is None:
@@ -26,11 +30,11 @@ class Algorithm(ABC):
         vi = Visualizer(self.stats, self.epochs)
         vi.plot()
 
-    def validate_single_task(self, loader):
+    def validate_single_task(self, loader: DataLoader):
         acc = 0.0
         loss = 0.0
         for imgs, labels in loader:
-            y = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
+            y = self.one_hot(labels)
             logits = jax.jit(jax.vmap(self.model))(imgs)
 
             acc += jax.jit(jnp.mean)(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
@@ -41,7 +45,31 @@ class Algorithm(ABC):
         loss = loss / len(loader)
         return (acc, loss)
 
-    def run_continual_learning_loop(self, epochs: int | list):
+    def validate_other_tasks(self, idx: int):
+        # VALIDATE ON OLD TASK
+        for j in range(len(self.dataloader_dict)):
+            if j != idx:
+                acc_j, loss_j = self.validate_single_task(
+                    loader=self.dataloader_dict[j]
+                )
+                self.stats[j]["accs"].append(acc_j)
+                self.stats[j]["losses"].append(loss_j)
+
+    def one_hot(self, labels: jax.Array):
+        return jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
+
+    @staticmethod
+    @eqx.filter_jit
+    def ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array):
+        logits = jax.vmap(model)(X)
+        acc = jnp.mean(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
+        return jnp.mean(optax.softmax_cross_entropy(logits, y)), acc
+
+    @abstractmethod
+    def train_single_task(self, idx: int, loader: DataLoader, epochs: int):
+        pass
+
+    def run_continual_learning_loop(self, epochs: int | list) -> eqx.Module:
 
         no_tasks = len(self.dataloader_dict)
         if isinstance(epochs, int):
@@ -51,18 +79,11 @@ class Algorithm(ABC):
                 "If passing epoch numbers as list, list have same number of entries as tasks in the dataloader."
             )
 
-        stats = {k: {"accs": [], "losses": []} for k in range(no_tasks)}
-
         for i, loader in self.dataloader_dict.items():
             print(f"task {i}")
-            accs, losses, old_task_stats = self.train_single_task(i, loader, epochs[i])
-            stats[i]["accs"] += accs
-            stats[i]["losses"] += losses
+            current_accs, current_losses = self.train_single_task(i, loader, epochs[i])
+            self.stats[i]["accs"] += current_accs
+            self.stats[i]["losses"] += current_losses
 
-            for j in range(i):
-                stats[j]["accs"] += old_task_stats[j]["accs"]
-                stats[j]["losses"] += old_task_stats[j]["losses"]
-
-        self.stats = stats
         self.epochs = epochs
         return self.model

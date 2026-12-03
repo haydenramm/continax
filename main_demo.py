@@ -2,6 +2,7 @@ import jax.random as jr
 import optax
 
 import continax as ctx
+from continax.algorithms import EWC, NaiveFinetune
 
 LR = 1e-2
 
@@ -10,7 +11,6 @@ optimizer = optax.adam(LR)  # select optimizer
 # load model and specify hyperparameters
 cfg = ctx.models.MLPCfg(layer_sizes=(14 * 14, 32, 32, 10))
 km = jr.key(0)
-model = ctx.models.MLP(key=km, cfg=cfg)
 
 # Load dictionary of datasets
 dataloader_dict = ctx.benchmarks.SplitMNIST(
@@ -23,12 +23,21 @@ dataloader_dict = ctx.benchmarks.SplitMNIST(
 )
 epochs_per_task = 5  # or epochs = [5, 5, 5]
 
-algo = ctx.algorithms.EWC(
+# Elastic Weight Consolidation (EWC)
+model = ctx.models.MLP(key=km, cfg=cfg)
+
+ewc = EWC(
     model=model,
     optimizer=optimizer,
     dataloader_dict=dataloader_dict,
     lam=1e3,
 )
+model = ewc.run_continual_learning_loop(epochs=epochs_per_task)
+# ewc.display_stats()
 
-model = algo.run_continual_learning_loop(epochs=epochs_per_task)
-algo.display_stats()
+# Naive Finetuning (EWC)
+model = ctx.models.MLP(key=km, cfg=cfg)
+
+nf = NaiveFinetune(model=model, optimizer=optimizer, dataloader_dict=dataloader_dict)
+model = nf.run_continual_learning_loop(epochs=epochs_per_task)
+# nf.display_stats()
