@@ -23,13 +23,6 @@ class EWC(Algorithm):
 
     @staticmethod
     @eqx.filter_jit
-    def ce_loss(model, X, y):
-        logits = jax.vmap(model)(X)
-        acc = jnp.mean(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
-        return jnp.mean(optax.softmax_cross_entropy(logits, y)), acc
-
-    @staticmethod
-    @eqx.filter_jit
     def ewc_penalty(model, old_model, fisher_diag, lam):
         penalty = jax.tree.map(
             lambda f, t, ot: jnp.sum(f * (t - ot) ** 2), fisher_diag, model, old_model
@@ -62,7 +55,6 @@ class EWC(Algorithm):
             updates, state = self.opt.update(g, state)
             return optax.apply_updates(model, updates), state, loss
 
-        old_task_stats = {i: {"accs": [], "losses": []} for i in range(idx)}
         current_accs = []
         current_losses = []
 
@@ -73,7 +65,7 @@ class EWC(Algorithm):
 
             # TRAIN ON CURRENT TASK
             for imgs, labels in loader:
-                labels = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
+                labels = self.one_hot(labels)
 
                 self.model, state, batch_loss, acc = step_ce(
                     self.model, state, imgs, labels
@@ -88,13 +80,7 @@ class EWC(Algorithm):
                 loss += jnp.mean(batch_loss)
                 epoch_acc += acc
 
-            # VALIDATE ON OLD TASK
-            for j in range(idx):
-                acc_j, loss_j = self.validate_single_task(
-                    loader=self.dataloader_dict[j]
-                )
-                old_task_stats[j]["accs"].append(acc_j)
-                old_task_stats[j]["losses"].append(loss_j)
+            self.validate_other_tasks(idx)
 
             epoch_acc = epoch_acc / len(loader)
             loss = loss / len(loader)
@@ -106,7 +92,7 @@ class EWC(Algorithm):
 
         self.old_thetas.append(self.model)
 
-        return current_accs, current_losses, old_task_stats
+        return current_accs, current_losses
 
 
 if __name__ == "__main__":
