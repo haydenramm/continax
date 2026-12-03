@@ -13,6 +13,8 @@ import equinox as eqx
 import jax
 import jax.random as jr
 
+__all__ = ["ResNetCfg", "ResNet_18"]
+
 
 class ResNetCfg(eqx.Module):
     img_size: int | None = eqx.field(default=None, static=True)

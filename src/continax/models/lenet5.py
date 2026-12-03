@@ -9,6 +9,8 @@ import equinox as eqx
 import jax
 import jax.random as jr
 
+__all__ = ["LeNet5", "LeNet5Cfg"]
+
 
 class LeNet5Cfg(eqx.Module):
     img_size: int = eqx.field(default=None, static=True)

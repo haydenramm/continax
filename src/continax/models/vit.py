@@ -6,6 +6,8 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 
+__all__ = ["ViTCfg", "VisionTransformer"]
+
 
 class ViTCfg(eqx.Module):
     embedding_dim: int = eqx.field(default=512, static=True)

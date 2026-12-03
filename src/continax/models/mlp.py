@@ -6,6 +6,8 @@ import jax.random as jr
 
 # Dictionary of mappings from activation selection to nn Module
 
+__all__ = ["MLP", "MLPCfg"]
+
 
 class MLPCfg(eqx.Module):
     layer_sizes: tuple[int] = eqx.field(static=True, default=(784, 512, 512, 10))
