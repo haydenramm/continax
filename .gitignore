@@ -11,3 +11,6 @@ data
 
 # Scripts, notebooks
 scripts/jax_*
+
+# Mac artefacts
+.DS_Store
