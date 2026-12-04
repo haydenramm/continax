@@ -36,7 +36,15 @@ DATASET_CLASSES_MAPPING = {
     "fmnist": 10,
 }
 
-# Special JAX stuff
+__all__ = [
+    "PermutedCIFAR10",
+    "PermutedCIFAR100",
+    "PermutedMNIST",
+    "SplitCIFAR10",
+    "SplitCIFAR100",
+    "SplitMNIST",
+    "numpy_collate",
+]
 
 
 def numpy_collate(batch):
