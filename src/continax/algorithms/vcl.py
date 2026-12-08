@@ -1,6 +1,285 @@
+import time
+
+import equinox as eqx
+import jax
+import jax.numpy as jnp
+import jax.random as jr
+import optax
+from jax import lax
+from torch.utils.data import ConcatDataset, DataLoader, random_split
+
 from continax.algorithms import Algorithm
+from continax.benchmarks import numpy_collate
 
 
 class VCL(Algorithm):
-    def __init__(self, model, dataloader_dict, optimizer):
+    mus: callable
+    rhos: callable
+
+    def __init__(
+        self,
+        model,
+        dataloader_dict,
+        optimizer,
+        *,
+        mc_sample_no: int,
+        coreset_number: int | None = None,
+        coreset_fraction: float | None = None,
+    ):
         super().__init__(model, dataloader_dict, optimizer)
+
+        self.coreset_fraction = coreset_fraction
+        self.coreset_number = coreset_number
+
+        if coreset_fraction is None and coreset_number is None:
+            raise ValueError(
+                "Error: must specify coreset size as either a fraction of the dataset or in absolute terms."
+            )
+
+        self.mus = jax.tree.map(lambda p: jnp.zeros_like(p), self.model)
+        self.rhos = jax.tree.map(lambda p: jnp.zeros_like(p), self.model)
+
+        self.mus_cached = self.mus
+        self.rhos_cached = self.rhos
+
+        self.mc_sample_no = mc_sample_no
+
+        self.coreset = None
+
+    def _update_parameter_cache(self):
+        """At the end of each task, update the cache to store the present values of mu, sigma"""
+        self.mus_cached = self.mus
+        self.rhos_cached = self.rhos
+
+    def _partition_loader(
+        self, dataloader: DataLoader
+    ) -> tuple[DataLoader, DataLoader]:
+        r"""Partitions a dataloader into two parts:
+
+        D_t -> C' + D_t \ C' = C' + D_t_minus_coreset
+        where C' will be added to the VCL coreset, and D_t_prime will be used to train on the task.
+
+        @param dataloader: Dataloader containing all training data for a new task.
+        """
+
+        full_dataset = dataloader.dataset
+
+        fraction = (
+            self.coreset_fraction
+            if self.coreset_fraction is not None
+            else self.coreset_number / len(full_dataset)
+        )
+
+        if not 0 < fraction < 1:
+            raise ValueError(
+                f"Error: fraction must be value between 0 and 1, got {fraction}"
+            )
+
+        d_t_minus_coreset_dataset, coreset_addition_dataset = random_split(
+            dataset=full_dataset,
+            lengths=[1 - fraction, fraction],
+        )
+
+        return DataLoader(
+            d_t_minus_coreset_dataset, collate_fn=numpy_collate
+        ), DataLoader(coreset_addition_dataset, collate_fn=numpy_collate)
+
+    def _prep_data(self, d_t_minus_coreset: DataLoader, batch_size: int) -> DataLoader:
+        """Combines two dataloaders into a single dataloader, which is so groundbreaking I can't even say.
+        Takes the d_t_minus loader from the current task and coreset elements from previous tasks.
+
+        @param d_t_minus_coreset: Dataloader containing some data from the latest task, minus
+                                  whatever data was added to the coreset.
+        @param batch_size:        Size of the batch for this new dataloader.
+        """
+
+        if self.coreset is None:
+            return DataLoader(
+                d_t_minus_coreset.dataset,
+                batch_size=batch_size,
+                collate_fn=numpy_collate,
+            )
+
+        concatenated_dataset = ConcatDataset(
+            [d_t_minus_coreset.dataset, self.coreset.dataset]
+        )
+        concatenated_loader = DataLoader(
+            concatenated_dataset, batch_size=batch_size, collate_fn=numpy_collate
+        )
+        return concatenated_loader
+
+    def _update_coreset(self, addition: DataLoader) -> None:
+        """Updates the VCL coreset containing examples from previous datasets.
+
+        @param addition: Dataloader object containing additional data from new task
+                         to be added to the coreset.
+        """
+
+        if self.coreset is not None:
+            self.coreset = DataLoader(
+                ConcatDataset([self.coreset.dataset, addition.dataset]),
+                collate_fn=numpy_collate,
+            )
+
+        else:
+            self.coreset = addition
+
+    def validate_single_task(self, loader: DataLoader, key):
+        loss = 0.0
+        for imgs, labels in loader:
+            y = self.one_hot(labels)
+
+            loss += jax.jit(jnp.mean)(
+                self.total_loss(
+                    self.mus,
+                    self.rhos,
+                    self.mus_cached,
+                    self.rhos_cached,
+                    self.mc_sample_no,
+                    self.ce_loss,
+                    imgs,
+                    y,
+                    key,
+                )
+            )
+
+        loss = loss / len(loader)
+        return loss
+
+    def validate_other_tasks(self, idx: int, key):
+        # VALIDATE ON OLD TASK
+        for j in range(len(self.dataloader_dict)):
+            if j != idx:
+                loss_j = self.validate_single_task(
+                    loader=self.dataloader_dict[j], key=key
+                )
+                self.stats[j]["losses"].append(loss_j)
+
+    @staticmethod
+    @eqx.filter_jit
+    def ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array):
+        logits = jax.vmap(model, in_axes=0)(X)
+        return jnp.mean(optax.softmax_cross_entropy(logits, y))
+
+    @staticmethod
+    @eqx.filter_jit
+    def total_loss(
+        mus, rhos, mus_cached, rhos_cached, mc_sample_no, ce_loss, X, y, key
+    ):
+
+        @eqx.filter_jit
+        def calculate_kld():
+            tree1 = jax.tree.map(
+                lambda r, rc: (
+                    jnp.log(jax.nn.softplus(r) / jax.nn.softplus(rc))
+                    - jax.nn.softplus(r) / jax.nn.softplus(rc)
+                ),
+                rhos,
+                rhos_cached,
+            )
+            tree2 = jax.tree.map(
+                lambda m, mc, rc: (m - mc) ** 2 / jax.nn.softplus(rc),
+                mus,
+                mus_cached,
+                rhos_cached,
+            )
+            kld = -0.5 * sum(
+                [
+                    jnp.sum(l)
+                    for l in jax.tree.leaves(
+                        jax.tree.map(lambda t1, t2: 1 + t1 - t2, tree1, tree2)
+                    )
+                ]
+            )
+            return kld
+
+        @eqx.filter_jit
+        def mc_est_ce_loss():
+            def sample_and_loss(carry, sample_idx):
+                sampled_model = jax.tree.map(
+                    lambda m, r: (
+                        m
+                        + jr.normal(key=jr.key(key + carry), shape=r.shape)
+                        * jnp.sqrt(jax.nn.softplus(r) + 1e-8)
+                    ),
+                    mus,
+                    rhos,
+                )
+                ce = ce_loss(sampled_model, X, y)
+                return carry + 1, ce
+
+            _, ces = lax.scan(sample_and_loss, init=0, length=mc_sample_no)
+            return ces.sum()
+
+        return mc_est_ce_loss()  # + calculate_kld()
+
+    def train_single_task(self, idx, loader, epochs):
+
+        @eqx.filter_jit
+        def step(mus, rhos, state, X, y, key):
+            loss, g = jax.value_and_grad(self.total_loss, argnums=[0, 1])(
+                mus,
+                rhos,
+                self.mus_cached,
+                self.rhos_cached,
+                self.mc_sample_no,
+                self.ce_loss,
+                X,
+                y,
+                key,
+            )
+            updates, state = self.opt.update(g, state)
+            return optax.apply_updates((mus, rhos), updates), state, loss
+
+        current_losses = []
+
+        state = self.opt.init((self.mus, self.rhos))
+        for epoch in range(1, epochs + 1):
+            loss = 0.0
+            print(f"Epoch {epoch}")
+            for imgs, labels in loader:
+                key = int(time.time_ns() - round(time.time_ns()))
+                y = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
+                (self.mus, self.rhos), state, batch_loss = step(
+                    self.mus, self.rhos, state, imgs, y, key
+                )
+
+                loss += jnp.mean(batch_loss)
+
+            key = int(time.time_ns() - round(time.time_ns()))
+            self.validate_other_tasks(idx, key=key)
+
+            loss = loss / len(loader)
+
+            if epoch == 1 or epoch % 5 == 0:
+                print(f"Loss at epoch {epoch}: {loss}")
+
+            current_losses.append(loss)
+            return current_losses
+
+    def run_continual_learning_loop(self, epochs):
+
+        no_tasks = len(self.dataloader_dict)
+
+        if isinstance(epochs, int):
+            epochs = [epochs for i in range(no_tasks)]
+        if isinstance(epochs, list) and len(epochs) != len(self.dataloader_dict):
+            raise ValueError(
+                "If passing epoch numbers as list, list have same number of entries as tasks in the dataloader."
+            )
+
+        for i, loader in self.dataloader_dict.items():
+            print(f"Task {i}")
+
+            loader_minus_coreset, coreset_addition = self._partition_loader(loader)
+            loader_prime = self._prep_data(
+                loader_minus_coreset, batch_size=loader.batch_size
+            )
+
+            current_losses = self.train_single_task(
+                idx=i, loader=loader_prime, epochs=epochs[i]
+            )
+
+            self.stats[i]["losses"] += current_losses
+            self._update_coreset(coreset_addition)
+            self._update_parameter_cache()
