@@ -171,14 +171,14 @@ class VCL(Algorithm):
         def calculate_kld():
             tree1 = jax.tree.map(
                 lambda r, rc: (
-                    jnp.log(jax.nn.softplus(r) / jax.nn.softplus(rc))
-                    - jax.nn.softplus(r) / jax.nn.softplus(rc)
+                    jnp.log(jax.nn.softplus(r) / (jax.nn.softplus(rc) + 1e-8) + 1e-8)
+                    - jax.nn.softplus(r) / (jax.nn.softplus(rc) + 1e-8)
                 ),
                 rhos,
                 rhos_cached,
             )
             tree2 = jax.tree.map(
-                lambda m, mc, rc: (m - mc) ** 2 / jax.nn.softplus(rc),
+                lambda m, mc, rc: (m - mc) ** 2 / (jax.nn.softplus(rc) + 1e-8),
                 mus,
                 mus_cached,
                 rhos_cached,
@@ -209,9 +209,9 @@ class VCL(Algorithm):
                 return carry + 1, ce
 
             _, ces = lax.scan(sample_and_loss, init=0, length=mc_sample_no)
-            return ces.sum()
+            return sum(ces)
 
-        return mc_est_ce_loss()  # + calculate_kld()
+        return mc_est_ce_loss() + calculate_kld()
 
     def train_single_task(self, idx, loader, epochs):
 
