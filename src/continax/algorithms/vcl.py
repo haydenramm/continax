@@ -209,7 +209,7 @@ class VCL(Algorithm):
                 return carry + 1, ce
 
             _, ces = lax.scan(sample_and_loss, init=0, length=mc_sample_no)
-            return sum(ces)
+            return sum(ces) / len(ces)
 
         return mc_est_ce_loss() + calculate_kld()
 
@@ -235,7 +235,7 @@ class VCL(Algorithm):
 
         state = self.opt.init((self.mus, self.rhos))
         for epoch in range(1, epochs + 1):
-            loss = 0.0
+            epoch_loss = 0.0
             print(f"Epoch {epoch}")
             for imgs, labels in loader:
                 key = int(time.time_ns() - round(time.time_ns()))
@@ -244,18 +244,18 @@ class VCL(Algorithm):
                     self.mus, self.rhos, state, imgs, y, key
                 )
 
-                loss += jnp.mean(batch_loss)
+                epoch_loss += jnp.mean(batch_loss)
 
             key = int(time.time_ns() - round(time.time_ns()))
             self.validate_other_tasks(idx, key=key)
 
-            loss = loss / len(loader)
+            epoch_loss = epoch_loss / len(loader)
 
             if epoch == 1 or epoch % 5 == 0:
-                print(f"Loss at epoch {epoch}: {loss}")
+                print(f"Loss at epoch {epoch}: {epoch_loss}")
 
-            current_losses.append(loss)
-            return current_losses
+            current_losses.append(epoch_loss)
+        return current_losses
 
     def run_continual_learning_loop(self, epochs):
 
@@ -283,3 +283,8 @@ class VCL(Algorithm):
             self.stats[i]["losses"] += current_losses
             self._update_coreset(coreset_addition)
             self._update_parameter_cache()
+
+        self.epochs = epochs
+
+        sigmas = jax.tree.map(lambda r: jnp.sqrt(jax.nn.softplus(r) + 1e-8), self.rhos)
+        return (self.mus, sigmas)
