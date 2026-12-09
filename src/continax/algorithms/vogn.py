@@ -1,2 +1,188 @@
-class VOGN:
-    pass
+import time
+from dataclasses import replace
+
+import equinox as eqx
+import jax
+import jax.numpy as jnp
+import jax.random as jr
+import optax
+from jax import lax
+
+from continax.algorithms import Algorithm
+
+
+class VOGNCfg(eqx.Module):
+    alpha: float = 1e-3
+    beta1: float = 0.9
+    beta2: float = 0.999
+    mc_sample_no: int = 5
+    gamma: float = 1e-3
+    tau_init: float = 0.1
+    tau_final: float = 1
+    delta: float = 0.5
+    alpha_schedule: list[int] | None = None
+
+
+class VOGN(Algorithm):
+    def __init__(
+        self,
+        model,
+        dataloader_dict,
+        optimizer,
+        *,
+        vogn_cfg: dict | VOGNCfg | None = None,
+    ):
+
+        super().__init__(model, dataloader_dict, optimizer)
+
+        if vogn_cfg is None:
+            self.cfg = VOGNCfg()
+        else:
+            self.cfg = replace(VOGNCfg(), **vogn_cfg.__dict__)
+
+        if self.cfg is None:
+            raise TypeError("CFG is none")
+
+        self.mus = jax.tree.map(lambda p: jnp.zeros_like(p), self.model)
+        self.ss = jax.tree.map(lambda p: jnp.zeros_like(p), self.model)
+        self.ms = jax.tree.map(lambda p: jnp.zeros_like(p), self.model)
+
+    @staticmethod
+    @eqx.filter_jit
+    def ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array):
+        logits = jax.vmap(model, in_axes=0)(X)
+        return jnp.mean(optax.softmax_cross_entropy(logits, y))
+
+    @staticmethod
+    @eqx.filter_jit
+    def get_gradients(mus, sigmas, mc_sample_no, ce_loss: callable, X, y, key):
+
+        def sample_gradients(cumulative, sample_idx):
+            sampled_model = jax.tree.map(
+                lambda m, s: (
+                    m + jr.normal(key=jr.key(key + sample_idx), shape=s.shape) * s**0.5
+                ),
+                mus,
+                sigmas,
+            )
+            loss, gradient = jax.value_and_grad(ce_loss)(sampled_model, X, y)
+
+            avg_gradient = jax.tree.map(
+                lambda cg, g: cg + g / mc_sample_no, cumulative[0], gradient
+            )
+            avg_squared_gradient = jax.tree.map(
+                lambda sg, g: sg + g**2 / mc_sample_no, cumulative[1], gradient
+            )
+
+            return (avg_gradient, avg_squared_gradient), loss
+
+        init = (
+            jax.tree.map(lambda p: jnp.zeros_like(p), mus),
+            jax.tree.map(lambda p: jnp.zeros_like(p), mus),
+        )
+        (avg_gradient, avg_squared_gradient), losses = lax.scan(
+            sample_gradients, init=init, xs=jnp.arange(mc_sample_no)
+        )
+
+        average_losses = jnp.mean(losses)
+
+        return avg_gradient, avg_squared_gradient, average_losses
+
+    @staticmethod
+    @eqx.filter_jit
+    def _decay_alpha(alpha):
+        return alpha / 10
+
+    @staticmethod
+    @eqx.filter_jit
+    def _move_tau(ti, tf, epoch, n_epochs):
+        return ((tf - ti) / n_epochs) * epoch + ti
+
+    def train_single_task(self, idx, loader, epochs):
+
+        @eqx.filter_jit
+        def step(mus, sigmas, ms, X, y, key, *, cfg, tau, N):
+            avg_grads, avg_squared_grads, average_losses = self.get_gradients(
+                mus, sigmas, cfg.mc_sample_no, self.ce_loss, X, y, key
+            )
+
+            delta_twiddle = tau * cfg.delta * N**-1
+            ms = jax.tree.map(
+                lambda m, mu, g: cfg.beta1 * m + (delta_twiddle * mu + g),
+                ms,
+                mus,
+                avg_grads,
+            )
+            ss = jax.tree.map(
+                lambda s, sg: (1 - tau * cfg.beta2) * s + cfg.beta2 * sg,
+                sigmas,
+                avg_squared_grads,
+            )
+            mus = jax.tree.map(
+                lambda mu, s, m: mu - cfg.alpha * m / (delta_twiddle + s + cfg.gamma),
+                mus,
+                ss,
+                ms,
+            )
+
+            return (mus, ss, ms), average_losses
+
+        current_losses = []
+
+        tau = self.cfg.tau_init
+        for epoch in range(1, epochs + 1):
+            epoch_loss = 0.0
+
+            for imgs, labels in loader:
+                key = int(time.time_ns() - round(time.time_ns()))
+                y = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
+                (self.mus, self.ss, self.ms), batch_loss = step(
+                    self.mus,
+                    self.ss,
+                    self.ms,
+                    imgs,
+                    y,
+                    key,
+                    cfg=self.cfg,
+                    tau=tau,
+                    N=len(loader),
+                )
+
+                epoch_loss += batch_loss
+
+            if self.cfg.alpha_schedule is not None and epoch in self.alpha_schedule:
+                self.cfg.alpha = self._decay_alpha(self.cfg.alpha)
+
+            tau = self._move_tau(self.cfg.tau_init, self.cfg.tau_final, epoch, epochs)
+
+            epoch_loss = epoch_loss / len(loader)
+
+            if epoch == 1 or epoch % 5 == 0:
+                print(f"Loss at epoch {epoch}: {epoch_loss}")
+
+            current_losses.append(epoch_loss)
+
+        return current_losses
+
+    def run_continual_learning_loop(self, epochs):
+        no_tasks = len(self.dataloader_dict)
+
+        if isinstance(epochs, int):
+            epochs = [epochs for i in range(no_tasks)]
+        if isinstance(epochs, list) and len(epochs) != len(self.dataloader_dict):
+            raise ValueError(
+                "If passing epoch nu mbers as list, list have same number of entries as tasks in the dataloader."
+            )
+
+        for i, loader in self.dataloader_dict.items():
+            print(f"Task {i}")
+
+            current_losses = self.train_single_task(
+                idx=i, loader=loader, epochs=epochs[i]
+            )
+
+            self.stats[i]["losses"] += current_losses
+
+        self.epochs = epochs
+
+        return (self.mus, self.ss)
