@@ -1,9 +1,13 @@
+from functools import partial
+
 import equinox as eqx
 import jax
 import jax.random as jr
 import optax
 from jax import lax
 from torch.utils.data import DataLoader, Subset
+import jax.numpy as jnp
+import quadprog
 
 from .algorithm import Algorithm
 
@@ -41,9 +45,28 @@ class GEM(Algorithm):
 
         return {i: loader for i, loader in enumerate(memory_loaders)}
 
-    @eqx.filter_jit
-    def project_gradient(self, gradient, idx, margin):
-        raise NotImplementedError
+    @staticmethod
+    @partial(eqx.filter_jit, static_argnames="margin")
+    def project_gradient(gradient, loader_dict, idx, margin=0.5):
+
+        def sample_loaders(carry, idx):
+            loader = loader_dict[carry]
+            return carry + 1, loader
+
+        _, memory_loaders = lax.scan(sample_loaders, init=0, length=idx)
+        
+        memory_gradients = 
+
+
+        G = memory_gradients @ memory_gradients.T
+        a = -1 * gradient.T @ memory_gradients.T
+        C = jnp.eye(idx)
+        b = jnp.zeros(idx) + margin
+
+        v = quadprog.solve_qp(G=G, a=a, C=C, b=b)[0]
+        g_tilde = G.T @ v + gradient
+
+        return g_tilde
 
     def train_single_task(self, idx, loader, epochs):
 
@@ -52,7 +75,11 @@ class GEM(Algorithm):
 
             loss, g = jax.value_and_grad(self.ce_loss, armnums=0)(model, X, y)
 
-            g = self.project_gradient(g)
+            g = self.project_gradient(
+                g,
+                self.dataloader_dict,
+                idx,
+            )
 
             updates, state = self.opt.update(g, state)
             return optax.apply_updates(model, updates), state, loss
