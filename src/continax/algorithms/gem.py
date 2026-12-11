@@ -1,15 +1,14 @@
-from functools import partial
-
 import equinox as eqx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
 import optax
-import quadprog
-from jax import lax
+from jaxopt import OSQP
 from torch.utils.data import DataLoader, Subset
 
-from .algorithm import Algorithm
+from continax.algorithms import Algorithm
+from continax.benchmarks import SplitMNIST
+from continax.models import MLP, MLPCfg
 
 
 class GEM(Algorithm):
@@ -20,75 +19,73 @@ class GEM(Algorithm):
         )
 
     @staticmethod
-    @eqx.filter_jit
     def _initialize_memory_loaders(
         dataloader_dict: dict[DataLoader], memoryset_size: int, k_val: int
     ) -> dict[DataLoader]:
 
-        task_no = len(dataloader_dict)
-
-        def generate_loader(carry: int, idx):
-
-            loader = dataloader_dict[carry]
-
+        memory_loaders = []
+        for i, loader in dataloader_dict.items():
             indices = jr.choice(
-                jr.key(k_val, carry),
-                len(loader.dataset),
-                size=memoryset_size,
+                jr.key(k_val + i),
+                memoryset_size,
+                shape=(memoryset_size,),
                 replace=False,
             )
             memory_set = Subset(loader.dataset, indices=indices)
             memory_loader = DataLoader(
                 memory_set, shuffle=True, batch_size=memoryset_size
             )
-
-            return carry + 1, memory_loader
-
-        _, memory_loaders = lax.scan(generate_loader, init=0, length=task_no)
+            memory_loaders.append(memory_loader)
 
         return {i: loader for i, loader in enumerate(memory_loaders)}
 
     def train_single_task(self, idx, loader, epochs):
 
-        @partial(eqx.filter_jit, static_argnames="margin")
-        def project_gradient(gradient, loader_dict, margin=0.5):
+        @eqx.filter_jit
+        def project_gradient(gradient, loader_dict: dict, margin=0.5):
 
-            def loader_grads(carry, idx):
-                loader = loader_dict[carry]
-                imgs, labels = next(iter(loader))
-                y = jax.nn.one_hot(labels, self.model.cfg.no_classes)
+            memory_loaders = [l for l in list(loader_dict.values())[:idx]]
+            memory_gradients = []
 
-                grads = jax.vmap(jax.grad(self.ce_loss), in_axes=0)(self.model, imgs, y)
+            for m_loader in memory_loaders:
+                imgs, labels = next(iter(m_loader))
+                # One batch per memory set
+                y = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
+                grads, _ = jax.grad(self.ce_loss, has_aux=True)(self.model, imgs, y)
 
-                return carry + 1, grads
-
-            _, memory_gradients = lax.scan(loader_grads, init=0, length=idx - 1)
+                flat_grads, _ = jax.flatten_util.ravel_pytree(grads)
+                memory_gradients.append(flat_grads)
 
             memory_gradients = jnp.vstack(memory_gradients)
+            gradient, unflatten_fn = jax.flatten_util.ravel_pytree(gradient)
 
-            G = memory_gradients @ memory_gradients.T
-            a = -1 * gradient.T @ memory_gradients.T
-            C = jnp.eye(idx - 1)
-            b = jnp.zeros(idx - 1) + margin
+            Q = memory_gradients @ memory_gradients.T
+            c = gradient.T @ memory_gradients.T
+            G = -jnp.eye(memory_gradients.shape[0])
+            h = jnp.zeros(memory_gradients.shape[0]) + margin
 
-            v = quadprog.solve_qp(G=G, a=a, C=C, b=b)[0]
-            g_tilde = G.T @ v + gradient
+            qp = OSQP()
+            sol = qp.run(params_obj=(Q, c), params_eq=None, params_ineq=(G, h)).params
 
+            g_tilde = memory_gradients.T @ sol.primal + gradient
+
+            g_tilde = unflatten_fn(g_tilde)
             return g_tilde
 
         @eqx.filter_jit
         def step(model, state, X, y):
 
-            loss, g = jax.value_and_grad(self.ce_loss, armnums=0)(model, X, y)
+            (loss, acc), g = jax.value_and_grad(self.ce_loss, has_aux=True)(model, X, y)
 
-            g = self.project_gradient(
-                g,
-                self.dataloader_dict,
-                idx,
-            )
+            if idx != 0:
+                g = project_gradient(
+                    g,
+                    self.dataloader_dict,
+                    idx,
+                )
 
             updates, state = self.opt.update(g, state)
-            return optax.apply_updates(model, updates), state, loss
+            return optax.apply_updates(model, updates), state, loss, acc
 
         current_accs = []
         current_losses = []
@@ -106,6 +103,8 @@ class GEM(Algorithm):
                 epoch_loss += batch_loss
                 epoch_acc += acc
 
+            self.validate_other_tasks(idx)
+
             epoch_loss = epoch_loss / len(loader)
             epoch_acc = epoch_acc / len(loader)
 
@@ -114,3 +113,21 @@ class GEM(Algorithm):
 
             if epoch % 10 == 0 or epoch == 1:
                 print(f"epoch {epoch} --- loss: {epoch_loss:.4f}, acc: {epoch_acc}")
+
+        return current_accs, current_losses
+
+
+split_mnist_dict = SplitMNIST(
+    data_path="../data",
+    download=False,
+    downsample_size=14,
+    batch_size=256,
+    classes_list=[[0, 1], [2, 3]],
+    train=True,
+)
+opt = optax.adam(1e-2)
+
+cfg = MLPCfg(layer_sizes=(14**2, 32, 32, 10))
+model = MLP(key=jr.key(0), cfg=cfg)
+gem = GEM(model, split_mnist_dict, opt, memoryset_size=32)
+model = gem.run_continual_learning_loop(1)
