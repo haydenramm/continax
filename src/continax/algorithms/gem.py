@@ -42,7 +42,7 @@ class GEM(Algorithm):
     def train_single_task(self, idx, loader, epochs):
 
         @eqx.filter_jit
-        def project_gradient(gradient, loader_dict: dict, margin=0.5):
+        def project_gradient(gradient, loader_dict: dict, margin=-0.5):
 
             memory_loaders = [l for l in list(loader_dict.values())[:idx]]
             memory_gradients = []
