@@ -2,12 +2,12 @@ from functools import partial
 
 import equinox as eqx
 import jax
+import jax.numpy as jnp
 import jax.random as jr
 import optax
+import quadprog
 from jax import lax
 from torch.utils.data import DataLoader, Subset
-import jax.numpy as jnp
-import quadprog
 
 from .algorithm import Algorithm
 
@@ -16,13 +16,13 @@ class GEM(Algorithm):
     def __init__(self, model, dataloader_dict, optimizer, *, memoryset_size: int):
         super().__init__(model, dataloader_dict, optimizer)
         self.memory_loaders = self._initialize_memory_loaders(
-            dataloader_dict, memoryset_size
+            dataloader_dict, memoryset_size, k_val=0
         )
 
     @staticmethod
     @eqx.filter_jit
     def _initialize_memory_loaders(
-        dataloader_dict: dict[DataLoader], memoryset_size: int
+        dataloader_dict: dict[DataLoader], memoryset_size: int, k_val: int
     ) -> dict[DataLoader]:
 
         task_no = len(dataloader_dict)
@@ -32,7 +32,10 @@ class GEM(Algorithm):
             loader = dataloader_dict[carry]
 
             indices = jr.choice(
-                key, len(loader.dataset), size=memoryset_size, replace=False
+                jr.key(k_val, carry),
+                len(loader.dataset),
+                size=memoryset_size,
+                replace=False,
             )
             memory_set = Subset(loader.dataset, indices=indices)
             memory_loader = DataLoader(
@@ -45,30 +48,33 @@ class GEM(Algorithm):
 
         return {i: loader for i, loader in enumerate(memory_loaders)}
 
-    @staticmethod
-    @partial(eqx.filter_jit, static_argnames="margin")
-    def project_gradient(gradient, loader_dict, idx, margin=0.5):
-
-        def sample_loaders(carry, idx):
-            loader = loader_dict[carry]
-            return carry + 1, loader
-
-        _, memory_loaders = lax.scan(sample_loaders, init=0, length=idx)
-        
-        memory_gradients = 
-
-
-        G = memory_gradients @ memory_gradients.T
-        a = -1 * gradient.T @ memory_gradients.T
-        C = jnp.eye(idx)
-        b = jnp.zeros(idx) + margin
-
-        v = quadprog.solve_qp(G=G, a=a, C=C, b=b)[0]
-        g_tilde = G.T @ v + gradient
-
-        return g_tilde
-
     def train_single_task(self, idx, loader, epochs):
+
+        @partial(eqx.filter_jit, static_argnames="margin")
+        def project_gradient(gradient, loader_dict, margin=0.5):
+
+            def loader_grads(carry, idx):
+                loader = loader_dict[carry]
+                imgs, labels = next(iter(loader))
+                y = jax.nn.one_hot(labels, self.model.cfg.no_classes)
+
+                grads = jax.vmap(jax.grad(self.ce_loss), in_axes=0)(self.model, imgs, y)
+
+                return carry + 1, grads
+
+            _, memory_gradients = lax.scan(loader_grads, init=0, length=idx - 1)
+
+            memory_gradients = jnp.vstack(memory_gradients)
+
+            G = memory_gradients @ memory_gradients.T
+            a = -1 * gradient.T @ memory_gradients.T
+            C = jnp.eye(idx - 1)
+            b = jnp.zeros(idx - 1) + margin
+
+            v = quadprog.solve_qp(G=G, a=a, C=C, b=b)[0]
+            g_tilde = G.T @ v + gradient
+
+            return g_tilde
 
         @eqx.filter_jit
         def step(model, state, X, y):
