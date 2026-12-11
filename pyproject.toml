@@ -13,11 +13,11 @@ dependencies = [
     "ipykernel>=7.4.0",
     "jax>=0.12.0.1",
     "jaxlib>=0.12.0.1",
+    "jaxopt>=0.8.5",
     "matplotlib>=3.11.2",
     "nngeometry>=0.4",
     "optax>=0.2.9",
     "pandas>=3.0.6",
-    "quadprog>=0.1.14",
     "torch>=2.14.1",
     "torchvision>=0.29.1",
 ]
