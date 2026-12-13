@@ -42,8 +42,7 @@ class MLP(eqx.Module):
     def _build_net(self, key) -> None:
         """Constructs the network as a nn.Sequential module."""
 
-        def flatten(x: jax.Array):
-            return x.flatten()
+        flatten = eqx.nn.Lambda(lambda x: x.flatten())
 
         keys = jr.split(key, len(self.cfg.layer_sizes))
         layers = [flatten]
