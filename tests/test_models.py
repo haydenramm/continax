@@ -1,85 +1,109 @@
+"""
+Unittests outline:
+- Every model type needs to have:
+    - No classes attribute
+    - Layer sizes attribute
+
+- Test every model on joint for single task
+
+"""
+
 import unittest
 
-import equinox as eqx
-import jax
-import jax.numpy as jnp
-import jax.random as jr
+import optax
 
+from continax.algorithms import Joint
+from continax.benchmarks import SplitMNIST
 from continax.models import *
 
-"""
-Unittests for running all models with a dummy dataset of a given size. This makes sure that a forwards
-pass of each of the networks works.
-"""
-
-N_SAMPLES = 5
-dummy_mnist_data = jr.normal(key=jr.key(0), shape=(N_SAMPLES, 1, 28, 28))
-
-
-class TestLenet5(unittest.TestCase):
-    """Tests the LeNet5 architecutre using dummy MNIST-shaped data."""
-
-    def test_bad_initialization(self):
-        """Test that exceptions are raised when we don't provide an input configuration."""
-        with self.assertRaises(ValueError):
-            LeNet5(key=jr.key(0))
-
-    def test_forwards_pass(self):
-        """Full test of lenet forwards pass, checking tensor shapes and data types."""
-        lenet5_cfg = {"in_channels": 1, "no_classes": 10, "img_size": 784}
-        net = LeNet5(key=jr.key(0), cfg=lenet5_cfg)
-        logits = jax.vmap(net, in_axes=0)(dummy_mnist_data)
-
-        probabilities = jax.nn.softmax(logits, axis=1)
-
-        # Test that the outs al
-        self.assertAlmostEqual(dummy_mnist_data.shape[0], jnp.sum(probabilities))
-        self.assertEqual((N_SAMPLES, 10), logits.shape)
-        self.assertIsInstance(logits, jax.Array)
-        self.assertEqual(logits.dtype, jnp.float32)
+DATALOADER_DICT = SplitMNIST(
+    data_path="./data",
+    train=True,
+    download=False,
+    downsample_size=14,
+    classes_list=[[0, 1], [2, 3]],
+    batch_size=256,
+)
 
 
-class TestResnet18(unittest.TestCase):
-    def test_bad_initialization(self):
-        with self.assertRaises(ValueError):
-            ResNet_18(key=jr.key(0))
-
-    def test_forwards_pass(self):
-        cfg = {"img_size": 784, "in_channels": 1, "no_classes": 10}
-        net, state = eqx.nn.make_with_state(ResNet_18)(key=jr.key(0), cfg=cfg)
-        logits, state = jax.vmap(
-            net, axis_name="batch", in_axes=(0, None), out_axes=(0, None)
-        )(dummy_mnist_data, state)
-
-        probabilities = jax.nn.softmax(logits, axis=1)
-        self.assertAlmostEqual(dummy_mnist_data.shape[0], jnp.sum(probabilities))
-        self.assertEqual((N_SAMPLES, 10), logits.shape)
-        self.assertIsInstance(logits, jax.Array)
-        self.assertEqual(logits.dtype, jnp.float32)
+def run_joint(testcase):
+    joint = Joint(testcase.model, testcase.dataloader_dict, testcase.opt)
+    joint.run_continual_learning_loop(epochs=1)
 
 
 class TestMLP(unittest.TestCase):
-    def test_forwards_pass(self):
-        net = MLP(key=jr.key(0))
-        logits = jax.vmap(net, in_axes=0)(dummy_mnist_data)
+    def setUp(self):
+        cfg = MLPCfg(layer_sizes=(14**2, 32, 32, 10))
+        self.model = MLP(cfg=cfg)
+        self.opt = optax.adam(1e-3)
+        self.dataloader_dict = DATALOADER_DICT
+        return super().setUp()
 
-        probabilities = jax.nn.softmax(logits, axis=1)
-        self.assertAlmostEqual(dummy_mnist_data.shape[0], jnp.sum(probabilities))
-        self.assertEqual((N_SAMPLES, 10), logits.shape)
-        self.assertIsInstance(logits, jax.Array)
-        self.assertEqual(logits.dtype, jnp.float32)
+    def test_setup(self):
+        self.assertEqual(self.model.cfg.no_classes, 10)
+        self.assertIsNotNone(self.model.cfg.layer_sizes)
+        self.assertEqual(self.model.cfg.layer_sizes[-1], 10)
+
+    def test_joint(self):
+        run_joint(self)
 
 
-class TestViT(unittest.TestCase):
-    def test_forwards_pass(self):
-        net = VisionTransformer(key=jr.key(0))
-        logits = jax.vmap(net, in_axes=0)(dummy_mnist_data)
+class TestLeNet5(unittest.TestCase):
+    def setUp(self):
+        cfg = LeNet5Cfg(img_size=14)
+        self.model = LeNet5(cfg=cfg)
+        self.opt = optax.adam(1e-3)
+        self.dataloader_dict = DATALOADER_DICT
+        return super().setUp()
 
-        probabilities = jax.nn.softmax(logits, axis=1)
-        self.assertAlmostEqual(dummy_mnist_data.shape[0], jnp.sum(probabilities))
-        self.assertEqual((N_SAMPLES, 10), logits.shape)
-        self.assertIsInstance(logits, jax.Array)
-        self.assertEqual(logits.dtype, jnp.float32)
+    def test_setup(self):
+        self.assertEqual(self.model.cfg.no_classes, 10)
+        self.assertIsNotNone(self.model.cfg.layer_sizes)
+        self.assertEqual(self.model.cfg.layer_sizes[-1], 10)
+
+    def test_joint(self):
+        run_joint(self)
+
+
+class TestVit(unittest.TestCase):
+    def setUp(self):
+        cfg = ViTCfg(
+            patch_size=4,
+            num_patches=14**2 / 4,
+            num_heads=1,
+            num_layers=1,
+            embedding_dim=128,
+            hidden_dim=128,
+        )
+        self.model = VisionTransformer(cfg=cfg)
+        self.opt = optax.adam(1e-3)
+        self.dataloader_dict = DATALOADER_DICT
+        return super().setUp()
+
+    def test_setup(self):
+        self.assertEqual(self.model.cfg.no_classes, 10)
+        self.assertIsNotNone(self.model.cfg.layer_sizes)
+        self.assertEqual(self.model.cfg.layer_sizes[-1], 10)
+
+    def test_joint(self):
+        run_joint(self)
+
+
+class TestResNet18(unittest.TestCase):
+    def setUp(self):
+        cfg = ResNetCfg()
+        self.model = ResNet18(cfg=cfg)
+        self.opt = optax.adam(1e-3)
+        self.dataloader_dict = DATALOADER_DICT
+        return super().setUp()
+
+    def test_setup(self):
+        self.assertEqual(self.model.cfg.no_classes, 10)
+        self.assertIsNotNone(self.model.cfg.layer_sizes)
+        self.assertEqual(self.model.cfg.layer_sizes[-1], 10)
+
+    def test_joint(self):
+        run_joint(self)
 
 
 if __name__ == "__main__":

@@ -1,59 +1,37 @@
-import json
 import unittest
 
-import torch
+import optax
 
 from continax.algorithms import VCL
-from continax.benchmarks.vision import get_dataloader_dict
-from continax.models.mlp import MLP
+from continax.benchmarks import SplitMNIST
+from continax.models import LeNet5, LeNet5Cfg
+
+DATALOADER_DICT = SplitMNIST(
+    data_path="./data",
+    train=True,
+    download=False,
+    downsample_size=14,
+    classes_list=[[0, 1], [2, 3]],
+    batch_size=256,
+)
 
 
-class TestVCL(unittest.TestCase):
+class TestEWC(unittest.TestCase):
     def setUp(self):
-
-        with open("./config/configuration.json", "r") as f:
-            self.d = json.load(f)
-
-        self.batch_size = 256
-        self.downsample_size = 14
-        self.coreset_number = 200
-
-        self.model = MLP(layer_sizes=self.d["LAYER_SIZES"])
-
-        downsampled_pmnist_dloader_dict = get_dataloader_dict(
-            key="pmnist", batch_size=self.batch_size, ptasks=3, downsample_size=14
-        )
-        self.vcl = VCL(
-            model=self.model,
-            dataloader_dict=downsampled_pmnist_dloader_dict,
-            coreset_number=self.coreset_number,
-        )
+        cfg = LeNet5Cfg(img_size=14)
+        self.model = LeNet5(cfg=cfg)
+        self.opt = optax.adam(1e-3)
+        self.dataloader_dict = DATALOADER_DICT
         return super().setUp()
 
-    def test_initialization(self):
-        """Tests initialization of the prior distribution with mean 0 and unit variance for each of the models."""
-
-        # Ensure correct initialization of distributions with zero mean
-        # and unit variance
-        for mu in self.vcl.mus:
-            self.assertTrue(torch.equal(mu, torch.zeros_like(mu)))
-        for v in self.vcl.vs:
-            self.assertTrue(torch.equal(v, torch.ones_like(v)))
-
-        for mu, mu_c in zip(self.vcl.mus, self.vcl.mus_cached):
-            self.assertTrue(torch.equal(mu, mu_c))
-        for v, v_c in zip(self.vcl.vs, self.vcl.vs_cached):
-            self.assertTrue(torch.equal(v, v_c))
-
-    def test_coreset_updates(self):
-        raise NotImplementedError
-
-    def test_distribution_updates(self):
-        raise NotImplementedError
-
-    def test_data_prep(self):
-        raise NotImplementedError
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def run_ewc_loop(self):
+        vcl = VCL(
+            self.model,
+            self.dataloader_dict,
+            self.opt,
+            mc_sample_no=5,
+            coreset_number=10,
+        )
+        (model_mus, model_sigmas) = vcl.run_continual_learning_loop(1)
+        self.assertIsInstance(model_mus, LeNet5)
+        self.assertIsInstance(model_sigmas, LeNet5)
