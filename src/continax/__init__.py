@@ -1,3 +1,3 @@
-from . import algorithms, benchmarks, functional, models, visual
+from . import algorithms, benchmarks, models, visual
 
-__all__ = ["algorithms", "benchmarks", "functional", "models", "visual"]
+__all__ = ["algorithms", "benchmarks", "models", "visual"]
