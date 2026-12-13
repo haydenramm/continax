@@ -52,22 +52,20 @@ class Joint(Algorithm):
 
         state = self.opt.init(eqx.filter(self.model, eqx.is_array))
         for epoch in range(1, epochs + 1):
-            loss = 0.0
+            epoch_loss = 0.0
             epoch_acc = 0.0
 
             for imgs, labels in loader:
-                labels = self.one_hot(labels)
+                y = self.one_hot(labels)
 
-                self.model, state, batch_loss, acc = step_ce(
-                    self.model, state, imgs, labels
-                )
+                self.model, state, batch_loss, acc = step_ce(self.model, state, imgs, y)
 
-                loss += jnp.mean(batch_loss)
+                epoch_loss += jnp.mean(batch_loss)
                 epoch_acc += acc
 
             self.validate_all_tasks()
             epoch_acc = epoch_acc / len(loader)
-            loss = loss / len(loader)
+            loss = epoch_loss / len(loader)
             if epoch % 10 == 0 or epoch == 1:
                 print(f"Epoch {epoch} --- loss: {loss:.4f}, acc: {epoch_acc:.4f}")
 
