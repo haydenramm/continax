@@ -28,7 +28,7 @@ PERMUTED_CIFAR10 = PermutedCIFAR10(
 )
 
 
-class TestMNISTPipeline(unittest.TestCase):
+class TestCIFAR10Pipeline(unittest.TestCase):
     def setUp(self):
 
         return super().setUp()
@@ -38,26 +38,26 @@ class TestMNISTPipeline(unittest.TestCase):
         downsampled_s_dloader_dict = SPLIT_CIFAR10
 
         expected_downsample_size = (
-            self.batch_size,
-            1,
-            self.downsample_size,
-            self.downsample_size,
+            BATCH_SIZE,
+            3,
+            DOWNSAMPLE_SIZE,
+            DOWNSAMPLE_SIZE,
         )
 
-        smnist_dloader = downsampled_s_dloader_dict[0]
-        for i, (imgs, labels) in enumerate(smnist_dloader):
-            if i < len(smnist_dloader) - 1:
+        s_dloader = downsampled_s_dloader_dict[0]
+        for i, (imgs, labels) in enumerate(s_dloader):
+            if i < len(s_dloader) - 1:
                 self.assertEqual(
                     imgs.shape,
                     expected_downsample_size,
                 )
-                self.assertEqual(jnp.shape(labels), (self.batch_size))
+                self.assertEqual(jnp.shape(labels), (BATCH_SIZE,))
 
         pmnist_dloader = downsampled_p_dloader_dict[0]
         for i, (imgs, labels) in enumerate(pmnist_dloader):
             if i < len(pmnist_dloader) - 1:
                 self.assertEqual(imgs.shape, expected_downsample_size)
-                self.assertEqual(labels.shape, (self.batch_size))
+                self.assertEqual(labels.shape, (BATCH_SIZE,))
 
     def test_permute_transform(self):
 
@@ -86,7 +86,7 @@ class TestMNISTPipeline(unittest.TestCase):
             self.assertIsInstance(i, int)
             self.assertIsInstance(dloader.dataset, Dataset)
             self.assertEqual(len(dloader.dataset), 60000)
-            self.assertEqual(len(dloader), jnp.ceil(60000 / self.batch_size))
+            self.assertEqual(len(dloader), jnp.ceil(60000 / BATCH_SIZE))
 
         for i, dloader in s_dloader_dict.items():
             classes = classes_list[i]
@@ -98,14 +98,14 @@ class TestMNISTPipeline(unittest.TestCase):
             self.assertIsInstance(i, int)
             self.assertIsInstance(dloader.dataset, Dataset)
             self.assertEqual(len(dloader.dataset), len(indices))
-            self.assertEqual(len(dloader), jnp.ceil(len(indices) / self.batch_size))
+            self.assertEqual(len(dloader), jnp.ceil(len(indices) / BATCH_SIZE))
 
     def test_minmax(self):
-
         permuted_set = PERMUTED_CIFAR10
-        for imgs, _ in DataLoader(permuted_set):
-            self.assertGreaterEqual(jnp.min(imgs), 0.0)
-            self.assertLessEqual(jnp.max(imgs), 1.0)
+        for permuted_set in PERMUTED_CIFAR10.values():
+            for imgs, _ in permuted_set:
+                self.assertGreaterEqual(jnp.min(imgs), 0.0)
+                self.assertLessEqual(jnp.max(imgs), 1.0)
 
 
 if __name__ == "__main__":

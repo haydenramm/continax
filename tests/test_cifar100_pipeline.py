@@ -28,7 +28,7 @@ PERMUTED_CIFAR100 = PermutedCIFAR100(
 )
 
 
-class TestMNISTPipeline(unittest.TestCase):
+class TestCIFAR100Pipeline(unittest.TestCase):
     def setUp(self):
 
         return super().setUp()
@@ -38,10 +38,10 @@ class TestMNISTPipeline(unittest.TestCase):
         downsampled_s_dloader_dict = SPLIT_CIFAR100
 
         expected_downsample_size = (
-            self.batch_size,
+            BATCH_SIZE,
             1,
-            self.downsample_size,
-            self.downsample_size,
+            DOWNSAMPLE_SIZE,
+            DOWNSAMPLE_SIZE,
         )
 
         smnist_dloader = downsampled_s_dloader_dict[0]

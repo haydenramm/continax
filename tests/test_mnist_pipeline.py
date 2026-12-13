@@ -38,10 +38,10 @@ class TestMNISTPipeline(unittest.TestCase):
         downsampled_smnist_dloader_dict = SPLIT_MNIST
 
         expected_downsample_size = (
-            self.batch_size,
+            BATCH_SIZE,
             1,
-            self.downsample_size,
-            self.downsample_size,
+            DOWNSAMPLE_SIZE,
+            DOWNSAMPLE_SIZE,
         )
 
         smnist_dloader = downsampled_smnist_dloader_dict[0]
