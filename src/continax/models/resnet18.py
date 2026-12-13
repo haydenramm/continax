@@ -13,7 +13,7 @@ import equinox as eqx
 import jax
 import jax.random as jr
 
-__all__ = ["ResNetCfg", "ResNet_18"]
+__all__ = ["ResNet18", "ResNetCfg"]
 
 
 class ResNetCfg(eqx.Module):
@@ -138,7 +138,7 @@ class ResBlock(eqx.nn.StatefulLayer):
         return self.layers[-1](out + out1), state
 
 
-class ResNet_18(eqx.Module):
+class ResNet18(eqx.Module):
     """18-layer resnet model"""
 
     cfg: ResNetCfg
