@@ -7,8 +7,6 @@ from jaxopt import OSQP
 from torch.utils.data import DataLoader, Subset
 
 from continax.algorithms import Algorithm
-from continax.benchmarks import SplitMNIST
-from continax.models import MLP, MLPCfg
 
 
 class GEM(Algorithm):
@@ -50,7 +48,7 @@ class GEM(Algorithm):
             for m_loader in memory_loaders:
                 imgs, labels = next(iter(m_loader))
                 # One batch per memory set
-                y = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
+                y = jax.nn.one_hot(labels, self.model.cfg.no_classes)
                 grads, _ = jax.grad(self.ce_loss, has_aux=True)(self.model, imgs, y)
 
                 flat_grads, _ = jax.flatten_util.ravel_pytree(grads)
@@ -96,7 +94,7 @@ class GEM(Algorithm):
             epoch_acc = 0.0
 
             for imgs, labels in loader:
-                y = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
+                y = jax.nn.one_hot(labels, self.model.cfg.no_classes)
 
                 self.model, state, batch_loss, acc = step(self.model, state, imgs, y)
 
@@ -115,19 +113,3 @@ class GEM(Algorithm):
                 print(f"epoch {epoch} --- loss: {epoch_loss:.4f}, acc: {epoch_acc}")
 
         return current_accs, current_losses
-
-
-split_mnist_dict = SplitMNIST(
-    data_path="../data",
-    download=False,
-    downsample_size=14,
-    batch_size=256,
-    classes_list=[[0, 1], [2, 3]],
-    train=True,
-)
-opt = optax.adam(1e-2)
-
-cfg = MLPCfg(layer_sizes=(14**2, 32, 32, 10))
-model = MLP(key=jr.key(0), cfg=cfg)
-gem = GEM(model, split_mnist_dict, opt, memoryset_size=32)
-model = gem.run_continual_learning_loop(1)

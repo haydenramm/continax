@@ -135,7 +135,7 @@ class VOGN(Algorithm):
 
             for imgs, labels in loader:
                 key = int(time.time_ns() - round(time.time_ns()))
-                y = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
+                y = jax.nn.one_hot(labels, self.model.cfg.no_classes)
                 (self.mus, self.ss, self.ms), batch_loss = step(
                     self.mus,
                     self.ss,

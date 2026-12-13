@@ -56,7 +56,7 @@ class Algorithm(ABC):
                 self.stats[j]["losses"].append(loss_j)
 
     def one_hot(self, labels: jax.Array):
-        return jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
+        return jax.nn.one_hot(labels, self.model.cfg.no_classes)
 
     @staticmethod
     @eqx.filter_jit
