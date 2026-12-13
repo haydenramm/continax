@@ -69,6 +69,7 @@ class LWF(Algorithm):
             current_losses.append(loss)
 
         self.shared_model_params[idx] = model.layers[-1]
+        self.model = model
 
         return current_accs, current_losses
 
