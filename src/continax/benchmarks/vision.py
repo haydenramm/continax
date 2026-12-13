@@ -42,6 +42,7 @@ __all__ = [
     "PermutedMNIST",
     "SplitCIFAR10",
     "SplitCIFAR100",
+    "SplitFMNIST",
     "SplitMNIST",
     "numpy_collate",
 ]
