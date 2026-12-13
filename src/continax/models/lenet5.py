@@ -17,6 +17,7 @@ class LeNet5Cfg(eqx.Module):
     in_channels: int = eqx.field(default=None, static=True)
     activation: callable = eqx.field(default=jax.nn.relu, static=True)
     no_classes: int = eqx.field(default=None, static=True)
+    layer_sizes: tuple[int] = (84, no_classes)
 
 
 class LeNet5(eqx.Module):

@@ -11,6 +11,7 @@ __all__ = ["MLP", "MLPCfg"]
 
 class MLPCfg(eqx.Module):
     layer_sizes: tuple[int] = eqx.field(static=True, default=(784, 512, 512, 10))
+    no_classes: int = 10
     activation: callable = eqx.field(default=jax.nn.relu, static=True)
 
 
@@ -33,13 +34,19 @@ class MLP(eqx.Module):
         else:
             self.cfg = MLPCfg()
 
+        if not self.cfg.no_classes == self.cfg.no_classes:
+            raise ValueError("Final layer size must be same as number of classes.")
+
         self.layers = self._build_net(key)
 
     def _build_net(self, key) -> None:
         """Constructs the network as a nn.Sequential module."""
 
+        def flatten(x: jax.Array):
+            return x.flatten()
+
         keys = jr.split(key, len(self.cfg.layer_sizes))
-        layers = []
+        layers = [flatten]
 
         for i in range(len(self.cfg.layer_sizes) - 2):
             layers.append(
@@ -47,10 +54,12 @@ class MLP(eqx.Module):
                     self.cfg.layer_sizes[i], self.cfg.layer_sizes[i + 1], key=keys[i]
                 )
             )
+            layers.append(self.cfg.activation)
+
         layers.append(
             eqx.nn.Linear(
                 self.cfg.layer_sizes[-2],
-                self.cfg.layer_sizes[-1],
+                self.cfg.no_classes,
                 use_bias=False,
                 key=keys[-1],
             )
@@ -65,9 +74,6 @@ class MLP(eqx.Module):
 
         @param x:    Input (data) tensor.
         """
-        x = x.flatten()
-        for layer in self.layers[:-1]:
+        for layer in self.layers:
             x = layer(x)
-            x = self.cfg.activation(x)
-        x = self.layers[-1](x)
         return x
