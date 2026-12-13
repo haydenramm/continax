@@ -13,11 +13,11 @@ __all__ = ["LeNet5", "LeNet5Cfg"]
 
 
 class LeNet5Cfg(eqx.Module):
-    img_size: int = eqx.field(default=None, static=True)
-    in_channels: int = eqx.field(default=None, static=True)
+    img_size: int = eqx.field(default=28, static=True)
+    in_channels: int = eqx.field(default=1, static=True)
     activation: callable = eqx.field(default=jax.nn.relu, static=True)
-    no_classes: int = eqx.field(default=None, static=True)
-    layer_sizes: tuple[int] = (84, no_classes)
+    no_classes: int = eqx.field(default=10, static=True)
+    layer_sizes: tuple[int] = eqx.field(default=(120, 84, no_classes), static=True)
 
 
 class LeNet5(eqx.Module):
