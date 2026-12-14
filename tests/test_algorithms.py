@@ -3,10 +3,10 @@ import unittest
 import optax
 
 from continax.algorithms import *
-from continax.benchmarks import SplitMNIST
+from continax.benchmarks import SplitCIFAR10
 from continax.models import LeNet5, LeNet5Cfg
 
-DATALOADER_DICT = SplitMNIST(
+DATALOADER_DICT = SplitCIFAR10(
     data_path="./data",
     train=True,
     download=False,
@@ -91,5 +91,20 @@ class TestVOGN(unittest.TestCase):
         cfg = VOGNCfg(alpha_schedule=1)
         vogn = VOGN(self.model, self.dataloader_dict, self.opt, cfg=cfg)
         (model_mus, model_sigmas) = vogn.run_continual_learning_loop(1)
+        self.assertIsInstance(model_mus, LeNet5)
+        self.assertIsInstance(model_sigmas, LeNet5)
+
+
+class TestJoint(unittest.TestCase):
+    def setUp(self):
+        cfg = LeNet5Cfg(img_size=14)
+        self.model = LeNet5(cfg=cfg)
+        self.opt = optax.adam(1e-3)
+        self.dataloader_dict = DATALOADER_DICT
+        return super().setUp()
+
+    def test_run_joint_loop(self):
+        joint = Joint(self.model, self.dataloader_dict, self.opt)
+        (model_mus, model_sigmas) = joint.run_continual_learning_loop(1)
         self.assertIsInstance(model_mus, LeNet5)
         self.assertIsInstance(model_sigmas, LeNet5)
