@@ -16,7 +16,7 @@ class LeNet5Cfg(eqx.Module):
     img_size: int = eqx.field(default=28, static=True)
     in_channels: int = eqx.field(default=1, static=True)
     activation: callable = eqx.field(default=jax.nn.relu, static=True)
-    no_classes: int = eqx.field(default=10, static=True)
+    no_classes: int = 10
     layer_sizes: tuple[int] = eqx.field(default=(120, 84, no_classes), static=True)
 
 
@@ -32,7 +32,7 @@ class LeNet5(eqx.Module):
         """LeNet5 Initialization method"""
 
         if cfg is not None:
-            self.cfg = replace(LeNet5Cfg(), **cfg)
+            self.cfg = replace(LeNet5Cfg(), **cfg.__dict__)
         else:
             self.cfg = LeNet5Cfg()
 
@@ -101,7 +101,7 @@ class LeNet5(eqx.Module):
         return wf
 
     def _calculate_fc_features(self) -> int:
-        wf = self.cfg.img_size**0.5
+        wf = self.cfg.img_size
         if wf != int(wf):
             raise ValueError("Input images must be square.")
         wf = self._convolution_width_change(wi=wf, kernel_size=5, stride=1)

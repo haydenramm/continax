@@ -17,10 +17,10 @@ __all__ = ["ResNet18", "ResNetCfg"]
 
 
 class ResNetCfg(eqx.Module):
-    img_size: int | None = eqx.field(default=None, static=True)
-    in_channels: int | None = eqx.field(default=None, static=True)
+    img_size: int = eqx.field(default=28, static=True)
+    in_channels: int = eqx.field(default=1, static=True)
     activation: callable = eqx.field(default=jax.nn.relu, static=True)
-    no_classes: int | None = eqx.field(default=None, static=True)
+    no_classes: int = 10
 
 
 class ResBlockCfg(eqx.Module):
@@ -148,7 +148,7 @@ class ResNet18(eqx.Module):
         """Initialization function for the ResNet18 model."""
 
         if cfg is not None:
-            self.cfg = replace(ResNetCfg(), **cfg)
+            self.cfg = replace(ResNetCfg(), **cfg.__dict__)
         else:
             self.cfg = ResNetCfg()
 
