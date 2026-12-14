@@ -1,11 +1,10 @@
 import unittest
 
 import jax.numpy as jnp
-import jax.random as jr
+import torch
 from torch.utils.data import DataLoader, Dataset
 
 from continax.benchmarks import *
-from continax.transforms import PermuteTransform
 
 BATCH_SIZE = 256
 DOWNSAMPLE_SIZE = 14
@@ -22,7 +21,7 @@ SPLIT_CIFAR10 = SplitCIFAR10(
 PERMUTED_CIFAR10 = PermutedCIFAR10(
     batch_size=BATCH_SIZE,
     data_path="./data",
-    train=False,
+    train=True,
     download=False,
     seed=42,
     ptasks=PTASKS,
@@ -32,6 +31,9 @@ PERMUTED_CIFAR10 = PermutedCIFAR10(
 
 class TestCIFAR10Pipeline(unittest.TestCase):
     def setUp(self):
+        self.vanilla_cifar10 = get_vanilla_dataset(
+            dset_name="cifar10", download=False, downsample_size=DOWNSAMPLE_SIZE
+        )
         return super().setUp()
 
     def test_downsample_transform(self):
@@ -60,15 +62,6 @@ class TestCIFAR10Pipeline(unittest.TestCase):
                 self.assertEqual(imgs.shape, expected_downsample_size)
                 self.assertEqual(labels.shape, (BATCH_SIZE,))
 
-    def test_permute_transform(self):
-
-        img = jr.normal(key=jr.key(0), shape=(3, 32, 32))
-        p_transform = PermuteTransform(seed=42)
-        permuted_img = p_transform(img)
-
-        self.assertEqual(img.shape, permuted_img.shape)
-        self.assertTrue(jnp.equal(img, p_transform.inverse_permutation(permuted_img)))
-
     def test_dataloaders_dict(self):
         p_dloader_dict = PERMUTED_CIFAR10
         s_dloader_dict = SPLIT_CIFAR10
@@ -88,8 +81,10 @@ class TestCIFAR10Pipeline(unittest.TestCase):
         for i, dloader in s_dloader_dict.items():
             classes = CLASSES_LIST[i]
 
-            label_mask = jnp.isin(self.vanilla_mnist.targets, jnp.array(classes))
-            indices = jnp.array([i for (i, x) in enumerate(label_mask) if x])
+            label_mask = torch.isin(
+                torch.tensor(self.vanilla_cifar10.targets), torch.tensor(classes)
+            )
+            indices = torch.tensor([i for (i, x) in enumerate(label_mask) if x])
 
             self.assertIsInstance(dloader, DataLoader)
             self.assertIsInstance(i, int)

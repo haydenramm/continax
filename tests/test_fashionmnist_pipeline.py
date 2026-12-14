@@ -20,7 +20,7 @@ SPLIT_FMNIST = SplitFMNIST(
 )
 
 
-class TestMNISTPipeline(unittest.TestCase):
+class TestFMNISTPipeline(unittest.TestCase):
     def setUp(self):
         self.vanilla_mnist = get_vanilla_dataset(
             dset_name="fmnist", download=False, downsample_size=DOWNSAMPLE_SIZE

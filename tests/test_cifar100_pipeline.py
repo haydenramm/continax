@@ -31,8 +31,8 @@ PERMUTED_CIFAR100 = PermutedCIFAR100(
 
 class TestCIFAR100Pipeline(unittest.TestCase):
     def setUp(self):
-        self.vanilla_mnist = get_vanilla_dataset(
-            dset_name="fmnist", download=False, downsample_size=DOWNSAMPLE_SIZE
+        self.vanilla_cifar100 = get_vanilla_dataset(
+            dset_name="cifar100", download=False, downsample_size=DOWNSAMPLE_SIZE
         )
         return super().setUp()
 
@@ -81,7 +81,9 @@ class TestCIFAR100Pipeline(unittest.TestCase):
         for i, dloader in s_dloader_dict.items():
             classes = CLASSES_LIST[i]
 
-            label_mask = torch.isin(self.vanilla_mnist.targets, torch.tensor(classes))
+            label_mask = torch.isin(
+                torch.tensor(self.vanilla_cifar100.targets), torch.tensor(classes)
+            )
             indices = torch.tensor([i for (i, x) in enumerate(label_mask) if x])
 
             self.assertIsInstance(dloader, DataLoader)

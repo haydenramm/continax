@@ -32,7 +32,7 @@ PERMUTED_MNIST = PermutedMNIST(
 class TestMNISTPipeline(unittest.TestCase):
     def setUp(self):
         self.vanilla_mnist = get_vanilla_dataset(
-            dset_name="fmnist", download=False, downsample_size=DOWNSAMPLE_SIZE
+            dset_name="mnist", download=False, downsample_size=DOWNSAMPLE_SIZE
         )
         return super().setUp()
 
