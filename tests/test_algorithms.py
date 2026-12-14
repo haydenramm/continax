@@ -54,7 +54,7 @@ class TestLWF(unittest.TestCase):
         return super().setUp()
 
     def test_run_lwf_loop(self):
-        lwf = LWF(self.model, self.dataloader_dict, self.opt, lam=1e2)
+        lwf = LWF(self.model, self.dataloader_dict, self.opt)
         model = lwf.run_continual_learning_loop(1)
         self.assertIsInstance(model, LeNet5)
 

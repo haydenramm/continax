@@ -40,7 +40,7 @@ class EWC(Algorithm):
 
         @eqx.filter_jit
         def step_ce(model, state, imgs, labels):
-            (batch_loss, acc), g = jax.value_and_grad(
+            (batch_loss, acc), g = eqx.filter_value_and_grad(
                 self.ce_loss, argnums=0, has_aux=True
             )(model, imgs, labels)
             updates, state = self.opt.update(g, state)
