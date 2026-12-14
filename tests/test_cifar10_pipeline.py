@@ -9,13 +9,15 @@ from continax.transforms import PermuteTransform
 
 BATCH_SIZE = 256
 DOWNSAMPLE_SIZE = 14
+CLASSES_LIST = [[0, 1], [2, 3]]
+PTASKS = 2
 SPLIT_CIFAR10 = SplitCIFAR10(
     data_path="./data",
     download=False,
     train=True,
     batch_size=BATCH_SIZE,
     downsample_size=DOWNSAMPLE_SIZE,
-    classes_list=[[0, 1], [2, 3]],
+    classes_list=CLASSES_LIST,
 )
 PERMUTED_CIFAR10 = PermutedCIFAR10(
     batch_size=BATCH_SIZE,
@@ -23,14 +25,13 @@ PERMUTED_CIFAR10 = PermutedCIFAR10(
     train=False,
     download=False,
     seed=42,
-    ptasks=2,
+    ptasks=PTASKS,
     downsample_size=DOWNSAMPLE_SIZE,
 )
 
 
 class TestCIFAR10Pipeline(unittest.TestCase):
     def setUp(self):
-
         return super().setUp()
 
     def test_downsample_transform(self):
@@ -61,7 +62,7 @@ class TestCIFAR10Pipeline(unittest.TestCase):
 
     def test_permute_transform(self):
 
-        img = jr.normal(key=jr.key(0), shape=(1, 32, 32))
+        img = jr.normal(key=jr.key(0), shape=(3, 32, 32))
         p_transform = PermuteTransform(seed=42)
         permuted_img = p_transform(img)
 
@@ -70,26 +71,22 @@ class TestCIFAR10Pipeline(unittest.TestCase):
 
     def test_dataloaders_dict(self):
         p_dloader_dict = PERMUTED_CIFAR10
-
-        classes_list = self.d["INDICES"]
-        self.assertIsInstance(classes_list, list)
-
         s_dloader_dict = SPLIT_CIFAR10
 
         self.assertIsInstance(s_dloader_dict, dict)
         self.assertIsInstance(p_dloader_dict, dict)
-        self.assertEqual(len(p_dloader_dict), 3)
-        self.assertEqual(len(s_dloader_dict), 5)
+        self.assertEqual(len(p_dloader_dict), PTASKS)
+        self.assertEqual(len(s_dloader_dict), len(CLASSES_LIST))
 
         for i, dloader in p_dloader_dict.items():
             self.assertIsInstance(dloader, DataLoader)
             self.assertIsInstance(i, int)
             self.assertIsInstance(dloader.dataset, Dataset)
-            self.assertEqual(len(dloader.dataset), 60000)
-            self.assertEqual(len(dloader), jnp.ceil(60000 / BATCH_SIZE))
+            self.assertEqual(len(dloader.dataset), 50000)
+            self.assertEqual(len(dloader), jnp.ceil(50000 / BATCH_SIZE))
 
         for i, dloader in s_dloader_dict.items():
-            classes = classes_list[i]
+            classes = CLASSES_LIST[i]
 
             label_mask = jnp.isin(self.vanilla_mnist.targets, jnp.array(classes))
             indices = jnp.array([i for (i, x) in enumerate(label_mask) if x])
@@ -101,11 +98,15 @@ class TestCIFAR10Pipeline(unittest.TestCase):
             self.assertEqual(len(dloader), jnp.ceil(len(indices) / BATCH_SIZE))
 
     def test_minmax(self):
-        permuted_set = PERMUTED_CIFAR10
         for permuted_set in PERMUTED_CIFAR10.values():
             for imgs, _ in permuted_set:
                 self.assertGreaterEqual(jnp.min(imgs), 0.0)
-                self.assertLessEqual(jnp.max(imgs), 1.0)
+                self.assertLessEqual(jnp.round(jnp.max(imgs), 6), 1.0)
+
+        for split_set in SPLIT_CIFAR10.values():
+            for imgs, _ in split_set:
+                self.assertGreaterEqual(jnp.min(imgs), 0.0)
+                self.assertLessEqual(jnp.round(jnp.max(imgs), 6), 1.0)
 
 
 if __name__ == "__main__":

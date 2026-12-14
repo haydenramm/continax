@@ -10,6 +10,7 @@ Unittests outline:
 
 import unittest
 
+import jax.random as jr
 import optax
 
 from continax.algorithms import Joint
@@ -34,7 +35,7 @@ def run_joint(testcase):
 class TestMLP(unittest.TestCase):
     def setUp(self):
         cfg = MLPCfg(layer_sizes=(14**2, 32, 32, 10))
-        self.model = MLP(cfg=cfg)
+        self.model = MLP(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
         return super().setUp()
@@ -51,7 +52,7 @@ class TestMLP(unittest.TestCase):
 class TestLeNet5(unittest.TestCase):
     def setUp(self):
         cfg = LeNet5Cfg(img_size=14)
-        self.model = LeNet5(cfg=cfg)
+        self.model = LeNet5(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
         return super().setUp()
@@ -75,7 +76,7 @@ class TestVit(unittest.TestCase):
             embedding_dim=128,
             hidden_dim=128,
         )
-        self.model = VisionTransformer(cfg=cfg)
+        self.model = VisionTransformer(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
         return super().setUp()
@@ -92,7 +93,7 @@ class TestVit(unittest.TestCase):
 class TestResNet18(unittest.TestCase):
     def setUp(self):
         cfg = ResNetCfg()
-        self.model = ResNet18(cfg=cfg)
+        self.model = ResNet18(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
         return super().setUp()

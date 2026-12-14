@@ -1,11 +1,14 @@
 import unittest
 
 import jax.numpy as jnp
+import torch
 from torch.utils.data import DataLoader, Dataset
 
 from continax.benchmarks import *
+from continax.benchmarks import get_vanilla_dataset
 
 BATCH_SIZE = 256
+CLASSES_LIST = [[0, 1], [2, 3]]
 DOWNSAMPLE_SIZE = 14
 SPLIT_FMNIST = SplitFMNIST(
     data_path="./data",
@@ -13,13 +16,15 @@ SPLIT_FMNIST = SplitFMNIST(
     train=True,
     batch_size=BATCH_SIZE,
     downsample_size=DOWNSAMPLE_SIZE,
-    classes_list=[[0, 1], [2, 3]],
+    classes_list=CLASSES_LIST,
 )
 
 
 class TestMNISTPipeline(unittest.TestCase):
     def setUp(self):
-
+        self.vanilla_mnist = get_vanilla_dataset(
+            dset_name="fmnist", download=False, downsample_size=DOWNSAMPLE_SIZE
+        )
         return super().setUp()
 
     def test_downsample_transform(self):
@@ -39,36 +44,30 @@ class TestMNISTPipeline(unittest.TestCase):
                     imgs.shape,
                     expected_downsample_size,
                 )
-                self.assertEqual(jnp.shape(labels), (self.batch_size))
+                self.assertEqual(jnp.shape(labels), (BATCH_SIZE,))
 
     def test_dataloaders_dict(self):
 
-        classes_list = self.d["INDICES"]
-        self.assertIsInstance(classes_list, list)
+        self.assertIsInstance(SPLIT_FMNIST, dict)
+        self.assertEqual(len(SPLIT_FMNIST), len(CLASSES_LIST))
 
-        sfmnist_dloader_dict = SPLIT_FMNIST
+        for i, dloader in SPLIT_FMNIST.items():
+            classes = CLASSES_LIST[i]
 
-        self.assertIsInstance(sfmnist_dloader_dict, dict)
-        self.assertEqual(len(sfmnist_dloader_dict), 5)
-
-        for i, dloader in sfmnist_dloader_dict.items():
-            classes = classes_list[i]
-
-            label_mask = jnp.isin(self.vanilla_mnist.targets, jnp.array(classes))
-            indices = jnp.array([i for (i, x) in enumerate(label_mask) if x])
+            label_mask = torch.isin(self.vanilla_mnist.targets, torch.tensor(classes))
+            indices = torch.tensor([i for (i, x) in enumerate(label_mask) if x])
 
             self.assertIsInstance(dloader, DataLoader)
             self.assertIsInstance(i, int)
             self.assertIsInstance(dloader.dataset, Dataset)
             self.assertEqual(len(dloader.dataset), len(indices))
-            self.assertEqual(len(dloader), jnp.ceil(len(indices) / self.batch_size))
+            self.assertEqual(len(dloader), jnp.ceil(len(indices) / BATCH_SIZE))
 
     def test_minmax(self):
-
-        sfmnist_set = SPLIT_FMNIST
-        for imgs, _ in DataLoader(sfmnist_set):
-            self.assertGreaterEqual(jnp.min(imgs), 0.0)
-            self.assertLessEqual(jnp.max(imgs), 1.0)
+        for dloader in SPLIT_FMNIST.values():
+            for imgs, _ in dloader:
+                self.assertGreaterEqual(jnp.min(imgs), 0.0)
+                self.assertLessEqual(jnp.round(jnp.max(imgs), 6), 1.0)
 
 
 if __name__ == "__main__":

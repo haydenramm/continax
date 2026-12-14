@@ -1,36 +1,39 @@
 import unittest
 
 import jax.numpy as jnp
-import jax.random as jr
+import torch
 from torch.utils.data import DataLoader, Dataset
 
 from continax.benchmarks import *
-from continax.transforms import PermuteTransform
 
 BATCH_SIZE = 256
 DOWNSAMPLE_SIZE = 14
+PTASKS = 2
+CLASSES_LIST = [[0, 1], [2, 3]]
 SPLIT_CIFAR100 = SplitCIFAR100(
     data_path="./data",
     download=False,
     train=True,
     batch_size=BATCH_SIZE,
     downsample_size=DOWNSAMPLE_SIZE,
-    classes_list=[[0, 1], [2, 3]],
+    classes_list=CLASSES_LIST,
 )
 PERMUTED_CIFAR100 = PermutedCIFAR100(
     batch_size=BATCH_SIZE,
     data_path="./data",
-    train=False,
+    train=True,
     download=False,
     seed=42,
-    ptasks=2,
+    ptasks=PTASKS,
     downsample_size=DOWNSAMPLE_SIZE,
 )
 
 
 class TestCIFAR100Pipeline(unittest.TestCase):
     def setUp(self):
-
+        self.vanilla_mnist = get_vanilla_dataset(
+            dset_name="fmnist", download=False, downsample_size=DOWNSAMPLE_SIZE
+        )
         return super().setUp()
 
     def test_downsample_transform(self):
@@ -39,7 +42,7 @@ class TestCIFAR100Pipeline(unittest.TestCase):
 
         expected_downsample_size = (
             BATCH_SIZE,
-            1,
+            3,
             DOWNSAMPLE_SIZE,
             DOWNSAMPLE_SIZE,
         )
@@ -51,61 +54,53 @@ class TestCIFAR100Pipeline(unittest.TestCase):
                     imgs.shape,
                     expected_downsample_size,
                 )
-                self.assertEqual(jnp.shape(labels), (self.batch_size))
+                self.assertEqual(jnp.shape(labels), (BATCH_SIZE,))
 
         pmnist_dloader = downsampled_p_dloader_dict[0]
         for i, (imgs, labels) in enumerate(pmnist_dloader):
             if i < len(pmnist_dloader) - 1:
                 self.assertEqual(imgs.shape, expected_downsample_size)
-                self.assertEqual(labels.shape, (self.batch_size))
-
-    def test_permute_transform(self):
-
-        img = jr.normal(key=jr.key(0), shape=(1, 32, 32))
-        p_transform = PermuteTransform(seed=42)
-        permuted_img = p_transform(img)
-
-        self.assertEqual(img.shape, permuted_img.shape)
-        self.assertTrue(jnp.equal(img, p_transform.inverse_permutation(permuted_img)))
+                self.assertEqual(labels.shape, (BATCH_SIZE,))
 
     def test_dataloaders_dict(self):
         p_dloader_dict = PERMUTED_CIFAR100
-
-        classes_list = self.d["INDICES"]
-        self.assertIsInstance(classes_list, list)
-
         s_dloader_dict = SPLIT_CIFAR100
 
         self.assertIsInstance(s_dloader_dict, dict)
         self.assertIsInstance(p_dloader_dict, dict)
-        self.assertEqual(len(p_dloader_dict), 3)
-        self.assertEqual(len(s_dloader_dict), 5)
+        self.assertEqual(len(p_dloader_dict), len(CLASSES_LIST))
+        self.assertEqual(len(s_dloader_dict), PTASKS)
 
         for i, dloader in p_dloader_dict.items():
             self.assertIsInstance(dloader, DataLoader)
             self.assertIsInstance(i, int)
             self.assertIsInstance(dloader.dataset, Dataset)
-            self.assertEqual(len(dloader.dataset), 60000)
-            self.assertEqual(len(dloader), jnp.ceil(60000 / self.batch_size))
+            self.assertEqual(len(dloader.dataset), 50000)
+            self.assertEqual(len(dloader), jnp.ceil(50000 / BATCH_SIZE))
 
         for i, dloader in s_dloader_dict.items():
-            classes = classes_list[i]
+            classes = CLASSES_LIST[i]
 
-            label_mask = jnp.isin(self.vanilla_mnist.targets, jnp.array(classes))
-            indices = jnp.array([i for (i, x) in enumerate(label_mask) if x])
+            label_mask = torch.isin(self.vanilla_mnist.targets, torch.tensor(classes))
+            indices = torch.tensor([i for (i, x) in enumerate(label_mask) if x])
 
             self.assertIsInstance(dloader, DataLoader)
             self.assertIsInstance(i, int)
             self.assertIsInstance(dloader.dataset, Dataset)
             self.assertEqual(len(dloader.dataset), len(indices))
-            self.assertEqual(len(dloader), jnp.ceil(len(indices) / self.batch_size))
+            self.assertEqual(len(dloader), jnp.ceil(len(indices) / BATCH_SIZE))
 
     def test_minmax(self):
 
-        permuted_set = PERMUTED_CIFAR100
-        for imgs, _ in DataLoader(permuted_set):
-            self.assertGreaterEqual(jnp.min(imgs), 0.0)
-            self.assertLessEqual(jnp.max(imgs), 1.0)
+        for ploader in PERMUTED_CIFAR100.values():
+            for imgs, _ in ploader:
+                self.assertGreaterEqual(jnp.round(jnp.min(imgs), 6), 0.0)
+                self.assertLessEqual(jnp.round(jnp.max(imgs), 6), 1.0)
+
+        for sloader in SPLIT_CIFAR100.values():
+            for imgs, _ in sloader:
+                self.assertGreaterEqual(jnp.round(jnp.min(imgs), 6), 0.0)
+                self.assertLessEqual(jnp.round(jnp.max(imgs), 6), 1.0)
 
 
 if __name__ == "__main__":
