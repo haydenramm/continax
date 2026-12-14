@@ -48,7 +48,7 @@ class LWF(Algorithm):
         model = self.model
         model.layers[-1] = self.shared_model_params[idx]
         state = self.opt.init(eqx.filter(model, eqx.is_array))
-        for epoch in range(1, epochs):
+        for epoch in range(1, epochs + 1):
             epoch_loss = 0.0
             epoch_acc = 0.0
             for imgs, labels in loader:
