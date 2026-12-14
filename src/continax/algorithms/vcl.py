@@ -217,7 +217,7 @@ class VCL(Algorithm):
 
         @eqx.filter_jit
         def step(mus, rhos, state, X, y, key):
-            loss, g = jax.value_and_grad(self.total_loss, argnums=[0, 1])(
+            loss, g = eqx.filter_value_and_grad(self.total_loss, argnums=[0, 1])(
                 mus,
                 rhos,
                 self.mus_cached,
@@ -229,7 +229,7 @@ class VCL(Algorithm):
                 key,
             )
             updates, state = self.opt.update(g, state)
-            return optax.apply_updates((mus, rhos), updates), state, loss
+            return eqx.apply_updates((mus, rhos), updates), state, loss
 
         current_losses = []
 

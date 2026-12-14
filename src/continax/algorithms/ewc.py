@@ -44,16 +44,16 @@ class EWC(Algorithm):
                 self.ce_loss, argnums=0, has_aux=True
             )(model, imgs, labels)
             updates, state = self.opt.update(g, state)
-            return optax.apply_updates(model, updates), state, batch_loss, acc
+            return eqx.apply_updates(model, updates), state, batch_loss, acc
 
         @eqx.filter_jit
         def step_ewc(model, state, old_model, imgs, labels, lam):
             fisher_diag = calculate_fisher_diag(old_model, imgs, labels)
-            loss, g = jax.value_and_grad(self.ewc_penalty)(
+            loss, g = eqx.filter_value_and_grad(self.ewc_penalty)(
                 model, old_model, fisher_diag, lam
             )
             updates, state = self.opt.update(g, state)
-            return optax.apply_updates(model, updates), state, loss
+            return eqx.apply_updates(model, updates), state, loss
 
         current_accs = []
         current_losses = []

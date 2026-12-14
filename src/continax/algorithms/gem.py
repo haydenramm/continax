@@ -2,7 +2,6 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
-import optax
 from jaxopt import OSQP
 from torch.utils.data import DataLoader, Subset
 
@@ -73,7 +72,9 @@ class GEM(Algorithm):
         @eqx.filter_jit
         def step(model, state, X, y):
 
-            (loss, acc), g = jax.value_and_grad(self.ce_loss, has_aux=True)(model, X, y)
+            (loss, acc), g = eqx.filter_value_and_grad(self.ce_loss, has_aux=True)(
+                model, X, y
+            )
 
             if idx != 0:
                 g = project_gradient(
@@ -83,7 +84,7 @@ class GEM(Algorithm):
                 )
 
             updates, state = self.opt.update(g, state)
-            return optax.apply_updates(model, updates), state, loss, acc
+            return eqx.apply_updates(model, updates), state, loss, acc
 
         current_accs = []
         current_losses = []
