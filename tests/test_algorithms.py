@@ -1,5 +1,6 @@
 import unittest
 
+import jax.random as jr
 import optax
 
 from continax.algorithms import *
@@ -19,7 +20,7 @@ DATALOADER_DICT = SplitCIFAR10(
 class TestEWC(unittest.TestCase):
     def setUp(self):
         cfg = LeNet5Cfg(img_size=14)
-        self.model = LeNet5(cfg=cfg)
+        self.model = LeNet5(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
         return super().setUp()
@@ -33,7 +34,7 @@ class TestEWC(unittest.TestCase):
 class TestGEM(unittest.TestCase):
     def setUp(self):
         cfg = LeNet5Cfg(img_size=14)
-        self.model = LeNet5(cfg=cfg)
+        self.model = LeNet5(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
         return super().setUp()
@@ -47,7 +48,7 @@ class TestGEM(unittest.TestCase):
 class TestLWF(unittest.TestCase):
     def setUp(self):
         cfg = LeNet5Cfg(img_size=14)
-        self.model = LeNet5(cfg=cfg)
+        self.model = LeNet5(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
         return super().setUp()
@@ -61,7 +62,7 @@ class TestLWF(unittest.TestCase):
 class TestVCL(unittest.TestCase):
     def setUp(self):
         cfg = LeNet5Cfg(img_size=14)
-        self.model = LeNet5(cfg=cfg)
+        self.model = LeNet5(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
         return super().setUp()
@@ -82,7 +83,7 @@ class TestVCL(unittest.TestCase):
 class TestVOGN(unittest.TestCase):
     def setUp(self):
         cfg = LeNet5Cfg(img_size=14)
-        self.model = LeNet5(cfg=cfg)
+        self.model = LeNet5(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
         return super().setUp()
@@ -98,7 +99,7 @@ class TestVOGN(unittest.TestCase):
 class TestJoint(unittest.TestCase):
     def setUp(self):
         cfg = LeNet5Cfg(img_size=14)
-        self.model = LeNet5(cfg=cfg)
+        self.model = LeNet5(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
         return super().setUp()
