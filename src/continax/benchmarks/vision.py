@@ -44,6 +44,7 @@ __all__ = [
     "SplitCIFAR100",
     "SplitFMNIST",
     "SplitMNIST",
+    "get_vanilla_dataset",
     "numpy_collate",
 ]
 
@@ -115,20 +116,24 @@ def get_permuted_dataset(
     @return vanilla_dataset: Dataset object containing either the MNIST train or validation set.
     """
 
-    if downsample_size is None:
-        img_size = DATASET_SIZE_MAPPING[dset_name][1]
-    else:
-        img_size = downsample_size
-
-    transform = torchvision.transforms.Compose(
-        [PermuteTransform(img_size=img_size, seed=seed), cast]
-    )
     if downsample_size is not None:
+        img_chans = DATASET_SIZE_MAPPING[dset_name][0]
         transform = torchvision.transforms.Compose(
             [
                 torchvision.transforms.ToTensor(),
                 torchvision.transforms.Resize((downsample_size, downsample_size)),
-                PermuteTransform(img_size=downsample_size, seed=seed),
+                PermuteTransform(
+                    img_size=downsample_size, img_chans=img_chans, seed=seed
+                ),
+                cast,
+            ]
+        )
+    else:
+        img_size = DATASET_SIZE_MAPPING[dset_name][1]
+        transform = torchvision.transforms.Compose(
+            [
+                torchvision.transforms.ToTensor(),
+                PermuteTransform(img_size=img_size, seed=seed),
                 cast,
             ]
         )
@@ -136,8 +141,6 @@ def get_permuted_dataset(
     permuted_dataset = DATASET_MAPPING[dset_name](
         root=data_path, train=train, download=download, transform=transform
     )
-
-    # assert len(permuted_dataset) == 60000
 
     return permuted_dataset
 
