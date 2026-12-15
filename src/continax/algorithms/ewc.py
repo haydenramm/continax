@@ -100,7 +100,7 @@ class EWC(Algorithm):
                         lam=self.lam,
                     )
 
-                loss += jnp.mean(batch_loss)
+                loss += batch_loss
                 epoch_acc += acc
 
             self.validate_other_tasks(idx)
