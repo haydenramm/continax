@@ -1,7 +1,5 @@
 import equinox as eqx
-import jax
 import jax.numpy as jnp
-import optax
 
 from continax.algorithms import Algorithm
 
@@ -14,11 +12,11 @@ class NaiveFinetune(Algorithm):
 
         @eqx.filter_jit
         def step_ce(model, state, imgs, labels):
-            (batch_loss, acc), g = jax.value_and_grad(
-                self.ce_loss, argnums=0, has_aux=True
+            (batch_loss, acc), g = eqx.filter_value_and_grad(
+                self.ce_loss, has_aux=True
             )(model, imgs, labels)
             updates, state = self.opt.update(g, state)
-            return optax.apply_updates(model, updates), state, batch_loss, acc
+            return eqx.apply_updates(model, updates), state, batch_loss, acc
 
         current_accs = []
         current_losses = []
