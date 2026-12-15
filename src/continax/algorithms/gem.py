@@ -48,7 +48,9 @@ class GEM(Algorithm):
                 imgs, labels = next(iter(m_loader))
                 # One batch per memory set
                 y = jax.nn.one_hot(labels, self.model.cfg.no_classes)
-                grads, _ = jax.grad(self.ce_loss, has_aux=True)(self.model, imgs, y)
+                grads, _ = eqx.filter_grad(self.ce_loss, has_aux=True)(
+                    self.model, imgs, y
+                )
 
                 flat_grads, _ = jax.flatten_util.ravel_pytree(grads)
                 memory_gradients.append(flat_grads)
