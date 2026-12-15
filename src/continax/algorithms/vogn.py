@@ -43,9 +43,17 @@ class VOGN(Algorithm):
         if self.cfg is None:
             raise TypeError("CFG is none")
 
-        self.mus = jax.tree.map(lambda p: jnp.zeros_like(p), self.model)
-        self.ss = jax.tree.map(lambda p: jnp.zeros_like(p), self.model)
-        self.ms = jax.tree.map(lambda p: jnp.zeros_like(p), self.model)
+        self.mus = jax.tree.map(
+            lambda p: jnp.zeros_like(p), eqx.filter(self.model, eqx.is_array)
+        )
+        self.ss = jax.tree.map(
+            lambda p: jnp.zeros_like(p), eqx.filter(self.model, eqx.is_array)
+        )
+        self.ms = jax.tree.map(
+            lambda p: jnp.zeros_like(p), eqx.filter(self.model, eqx.is_array)
+        )
+
+        self.alpha = self.cfg.alpha
 
     @staticmethod
     @eqx.filter_jit
@@ -55,17 +63,26 @@ class VOGN(Algorithm):
 
     @staticmethod
     @eqx.filter_jit
-    def get_gradients(mus, sigmas, mc_sample_no, ce_loss: callable, X, y, key):
+    def get_gradients(
+        mus_and_sigmas, model_pytree, mc_sample_no, ce_loss: callable, X, y, key
+    ):
+
+        (mus, sigmas) = mus_and_sigmas
 
         def sample_gradients(cumulative, sample_idx):
-            sampled_model = jax.tree.map(
+            sampled_model_parameters = jax.tree.map(
                 lambda m, s: (
                     m + jr.normal(key=jr.key(key + sample_idx), shape=s.shape) * s**0.5
                 ),
                 mus,
                 sigmas,
             )
-            loss, gradient = jax.value_and_grad(ce_loss)(sampled_model, X, y)
+            model_params, model_static = eqx.partition(model_pytree, eqx.is_array)
+            model_params = jax.tree.map(
+                lambda sp, p: sp, sampled_model_parameters, model_params
+            )
+            sampled_model = eqx.combine(model_params, model_static)
+            loss, gradient = eqx.filter_value_and_grad(ce_loss)(sampled_model, X, y)
 
             avg_gradient = jax.tree.map(
                 lambda cg, g: cg + g / mc_sample_no, cumulative[0], gradient
@@ -103,7 +120,7 @@ class VOGN(Algorithm):
         @eqx.filter_jit
         def step(mus, sigmas, ms, X, y, key, *, cfg, tau, N):
             avg_grads, avg_squared_grads, average_losses = self.get_gradients(
-                mus, sigmas, cfg.mc_sample_no, self.ce_loss, X, y, key
+                (mus, sigmas), self.model, cfg.mc_sample_no, self.ce_loss, X, y, key
             )
 
             delta_twiddle = tau * cfg.delta * N**-1
@@ -150,8 +167,11 @@ class VOGN(Algorithm):
 
                 epoch_loss += batch_loss
 
-            if self.cfg.alpha_schedule is not None and epoch in self.alpha_schedule:
-                self.cfg.alpha = self._decay_alpha(self.cfg.alpha)
+            if (
+                self.cfg.alpha_schedule is not None
+                and epoch % self.cfg.alpha_schedule == 0
+            ):
+                self.alpha = self._decay_alpha(self.alpha)
 
             tau = self._move_tau(self.cfg.tau_init, self.cfg.tau_final, epoch, epochs)
 
