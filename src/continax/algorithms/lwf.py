@@ -2,6 +2,7 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
+import optax
 
 from .algorithm import Algorithm
 
@@ -14,6 +15,8 @@ class LWF(Algorithm):
         optimizer,
         *,
         shared_params_key: jax.Array | None = None,
+        temperature: int = 2,  # for modified labels
+        lam_o: float = 1,  # for weighting the loss function
     ):
         super().__init__(model, dataloader_dict, optimizer)
 
@@ -32,13 +35,44 @@ class LWF(Algorithm):
             for i in range(no_tasks)
         ]
 
+        self.temperature = temperature
+        self.lam_o = lam_o
+        raise NotImplementedError
+
+    @staticmethod
+    @eqx.filter_jit
+    def modified_ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array, temperature):
+        logits = jax.vmap(model)(X) / temperature
+        acc = jnp.mean(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
+        return jnp.mean(optax.softmax_cross_entropy(logits, y)), acc
+
+    @staticmethod
+    def r2_penalty(model_pytree):
+        model_params = eqx.filter(model_pytree, eqx.is_array)
+        return sum(jax.tree.leaves(model_params))
+
     def train_single_task(self, idx, loader, epochs):
 
         @eqx.filter_jit
-        def step_ce(model, state, imgs, labels):
-            (batch_loss, acc), g = eqx.filter_value_and_grad(
+        def step(model, state, imgs, y):
+            batch_loss = 0.0
+            g = jax.tree.map(lambda p: 0, eqx.filter(model, eqx.is_array))
+
+            (new_task_loss, acc), new_g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
-            )(model, imgs, labels)
+            )(model, imgs, y, self.temperature)
+            batch_loss += new_task_loss
+            g = jax.tree.map(lambda g, ng: g + ng, g, new_g)
+
+            for shared_param in self.shared_model_params[:idx]:
+                model.layers[-1] = shared_param
+                modify_labels = True
+                (old_task_loss, acc), new_g = eqx.filter_value_and_grad(
+                    self.modified_ce_loss, has_aux=True
+                )(model, imgs, y, modify_labels)
+                batch_loss += old_task_loss
+                g = jax.tree.map(lambda g, ng: g + self.lam_o * ng, g, new_g)
+
             updates, state = self.opt.update(g, state)
             return eqx.apply_updates(model, updates), state, batch_loss, acc
 
@@ -46,17 +80,17 @@ class LWF(Algorithm):
         current_losses = []
 
         model = self.model
-        model.layers[-1] = self.shared_model_params[idx]
         state = self.opt.init(eqx.filter(model, eqx.is_array))
         for epoch in range(1, epochs + 1):
             epoch_loss = 0.0
             epoch_acc = 0.0
             for imgs, labels in loader:
+                model.layers[-1] = self.shared_model_params[idx]
                 y = self.one_hot(labels)
 
-                model, state, batch_loss, acc = step_ce(model, state, imgs, y)
+                model, state, batch_loss, acc = step(model, state, imgs, y)
 
-                epoch_loss += jnp.mean(batch_loss)
+                epoch_loss += batch_loss
                 epoch_acc += acc
 
             self.validate_other_tasks(idx)
