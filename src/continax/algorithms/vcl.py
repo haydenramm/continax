@@ -36,8 +36,12 @@ class VCL(Algorithm):
                 "Error: must specify coreset size as either a fraction of the dataset or in absolute terms."
             )
 
-        self.mus = jax.tree.map(lambda p: jnp.zeros_like(p), self.model)
-        self.rhos = jax.tree.map(lambda p: jnp.zeros_like(p), self.model)
+        self.mus = jax.tree.map(
+            lambda p: jnp.zeros_like(p), eqx.filter(self.model, eqx.is_array)
+        )
+        self.rhos = jax.tree.map(
+            lambda p: jnp.zeros_like(p), eqx.filter(self.model, eqx.is_array)
+        )
 
         self.mus_cached = self.mus
         self.rhos_cached = self.rhos
@@ -124,34 +128,34 @@ class VCL(Algorithm):
         else:
             self.coreset = addition
 
-    def validate_single_task(self, loader: DataLoader, key):
+    def validate_single_task(self, model, loader: DataLoader, key):
         loss = 0.0
         for imgs, labels in loader:
             y = self.one_hot(labels)
 
             loss += jax.jit(jnp.mean)(
                 self.total_loss(
-                    self.mus,
-                    self.rhos,
-                    self.mus_cached,
-                    self.rhos_cached,
-                    self.mc_sample_no,
-                    self.ce_loss,
-                    imgs,
-                    y,
-                    key,
+                    mus_and_rhos=(self.mus, self.rhos),
+                    model_pytree=model,
+                    mus_cached=self.mus_cached,
+                    rhos_cached=self.rhos_cached,
+                    mc_sample_no=self.mc_sample_no,
+                    ce_loss=self.ce_loss,
+                    X=imgs,
+                    y=y,
+                    key=key,
                 )
             )
 
         loss = loss / len(loader)
         return loss
 
-    def validate_other_tasks(self, idx: int, key):
+    def validate_other_tasks(self, model, idx: int, key):
         # VALIDATE ON OLD TASK
         for j in range(len(self.dataloader_dict)):
             if j != idx:
                 loss_j = self.validate_single_task(
-                    loader=self.dataloader_dict[j], key=key
+                    model=model, loader=self.dataloader_dict[j], key=key
                 )
                 self.stats[j]["losses"].append(loss_j)
 
@@ -164,8 +168,17 @@ class VCL(Algorithm):
     @staticmethod
     @eqx.filter_jit
     def total_loss(
-        mus, rhos, mus_cached, rhos_cached, mc_sample_no, ce_loss, X, y, key
+        mus_and_rhos,
+        model_pytree,
+        mus_cached,
+        rhos_cached,
+        mc_sample_no,
+        ce_loss,
+        X,
+        y,
+        key,
     ):
+        (mus, rhos) = mus_and_rhos
 
         @eqx.filter_jit
         def calculate_kld():
@@ -196,7 +209,7 @@ class VCL(Algorithm):
         @eqx.filter_jit
         def mc_est_ce_loss():
             def sample_and_loss(carry, sample_idx):
-                sampled_model = jax.tree.map(
+                sampled_model_params = jax.tree.map(
                     lambda m, r: (
                         m
                         + jr.normal(key=jr.key(key + carry), shape=r.shape)
@@ -205,6 +218,11 @@ class VCL(Algorithm):
                     mus,
                     rhos,
                 )
+                model_params, model_static = eqx.partition(model_pytree, eqx.is_array)
+                sampled_model_params = jax.tree.map(
+                    lambda sp, p: sp, sampled_model_params, model_params
+                )
+                sampled_model = eqx.combine(sampled_model_params, model_static)
                 ce = ce_loss(sampled_model, X, y)
                 return carry + 1, ce
 
@@ -217,16 +235,16 @@ class VCL(Algorithm):
 
         @eqx.filter_jit
         def step(mus, rhos, state, X, y, key):
-            loss, g = eqx.filter_value_and_grad(self.total_loss, argnums=[0, 1])(
-                mus,
-                rhos,
-                self.mus_cached,
-                self.rhos_cached,
-                self.mc_sample_no,
-                self.ce_loss,
-                X,
-                y,
-                key,
+            loss, g = eqx.filter_value_and_grad(self.total_loss)(
+                (mus, rhos),
+                model_pytree=self.model,
+                mus_cached=self.mus_cached,
+                rhos_cached=self.rhos_cached,
+                mc_sample_no=self.mc_sample_no,
+                ce_loss=self.ce_loss,
+                X=X,
+                y=y,
+                key=key,
             )
             updates, state = self.opt.update(g, state)
             return eqx.apply_updates((mus, rhos), updates), state, loss
@@ -247,7 +265,7 @@ class VCL(Algorithm):
                 epoch_loss += jnp.mean(batch_loss)
 
             key = int(time.time_ns() - round(time.time_ns()))
-            self.validate_other_tasks(idx, key=key)
+            self.validate_other_tasks(self.model, idx, key=key)
 
             epoch_loss = epoch_loss / len(loader)
 
