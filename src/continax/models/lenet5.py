@@ -16,7 +16,7 @@ class LeNet5Cfg(eqx.Module):
     img_size: int = eqx.field(default=28, static=True)
     in_channels: int = eqx.field(default=1, static=True)
     activation: callable = eqx.field(default=jax.nn.relu, static=True)
-    no_classes: int = 10
+    no_classes: int = eqx.field(default=10, static=True)
     layer_sizes: tuple[int] = eqx.field(default=(120, 84, no_classes), static=True)
 
 
@@ -53,9 +53,7 @@ class LeNet5(eqx.Module):
             key=kc2, in_channels=6, out_channels=16, kernel_size=5, stride=1
         )
 
-        def flatten(x: jax.Array):
-            return x.flatten()
-
+        flatten = eqx.nn.Lambda(lambda x: x.flatten())
         # self.fc1 = nn.Linear(in_features=16 * 4 * 4, out_features=120)
         fc1 = eqx.nn.Linear(
             key=kl1, in_features=self._calculate_fc_features(), out_features=120
