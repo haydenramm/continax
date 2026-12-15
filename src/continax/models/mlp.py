@@ -11,7 +11,7 @@ __all__ = ["MLP", "MLPCfg"]
 
 class MLPCfg(eqx.Module):
     layer_sizes: tuple[int] = eqx.field(static=True, default=(784, 512, 512, 10))
-    no_classes: int = 10
+    no_classes: int = eqx.field(default=10, static=True)
     activation: callable = eqx.field(default=jax.nn.relu, static=True)
 
 
