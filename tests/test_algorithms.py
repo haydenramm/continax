@@ -109,3 +109,11 @@ class TestJoint(unittest.TestCase):
         (model_mus, model_sigmas) = joint.run_continual_learning_loop(1)
         self.assertIsInstance(model_mus, LeNet5)
         self.assertIsInstance(model_sigmas, LeNet5)
+
+
+class TestNaiveFinetune(unittest.TestCase):
+    def setUp(self):
+        return super().setUp()
+
+    def test_run_joint_loop(self):
+        raise NotImplementedError
