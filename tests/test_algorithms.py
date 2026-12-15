@@ -19,7 +19,7 @@ DATALOADER_DICT = SplitCIFAR10(
 
 class TestEWC(unittest.TestCase):
     def setUp(self):
-        cfg = LeNet5Cfg(img_size=14)
+        cfg = LeNet5Cfg(img_size=14, in_channels=3)
         self.model = LeNet5(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
@@ -33,7 +33,7 @@ class TestEWC(unittest.TestCase):
 
 class TestGEM(unittest.TestCase):
     def setUp(self):
-        cfg = LeNet5Cfg(img_size=14)
+        cfg = LeNet5Cfg(img_size=14, in_channels=3)
         self.model = LeNet5(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
@@ -47,7 +47,7 @@ class TestGEM(unittest.TestCase):
 
 class TestLWF(unittest.TestCase):
     def setUp(self):
-        cfg = LeNet5Cfg(img_size=14)
+        cfg = LeNet5Cfg(img_size=14, in_channels=3)
         self.model = LeNet5(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
@@ -61,7 +61,7 @@ class TestLWF(unittest.TestCase):
 
 class TestVCL(unittest.TestCase):
     def setUp(self):
-        cfg = LeNet5Cfg(img_size=14)
+        cfg = LeNet5Cfg(img_size=14, in_channels=3)
         self.model = LeNet5(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
@@ -82,7 +82,7 @@ class TestVCL(unittest.TestCase):
 
 class TestVOGN(unittest.TestCase):
     def setUp(self):
-        cfg = LeNet5Cfg(img_size=14)
+        cfg = LeNet5Cfg(img_size=14, in_channels=3)
         self.model = LeNet5(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
