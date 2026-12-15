@@ -1,5 +1,8 @@
 <img src="./docs/continax_logo.png" style="width:200px" /><br/>
+
 # CONTINAX
+**Please help us by starring / forking this repo and submitting bugs / suggestions via the issues tab. All contributions bring us closer to community adoption!**
+
 ## Fast Continual Learning in Jax
 
 ## Generative AI Statement
