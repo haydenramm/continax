@@ -17,7 +17,7 @@ class LeNet5Cfg(eqx.Module):
     in_channels: int = eqx.field(default=1, static=True)
     activation: callable = eqx.field(default=jax.nn.relu, static=True)
     no_classes: int = eqx.field(default=10, static=True)
-    layer_sizes: tuple[int] = eqx.field(default=(120, 84, no_classes), static=True)
+    layer_sizes: tuple[int] = eqx.field(default=(120, 84, 10), static=True)
 
 
 class LeNet5(eqx.Module):
@@ -59,7 +59,9 @@ class LeNet5(eqx.Module):
             key=kl1, in_features=self._calculate_fc_features(), out_features=120
         )
         fc2 = eqx.nn.Linear(key=kl2, in_features=120, out_features=84)
-        fc3 = eqx.nn.Linear(key=kl3, in_features=84, out_features=self.cfg.no_classes)
+        fc3 = eqx.nn.Linear(
+            key=kl3, in_features=84, use_bias=False, out_features=self.cfg.no_classes
+        )
         pool = eqx.nn.AvgPool2d(kernel_size=2, stride=2)
 
         return [
