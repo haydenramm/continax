@@ -10,6 +10,7 @@ Unittests outline:
 
 import unittest
 
+import equinox as eqx
 import jax.random as jr
 import optax
 
@@ -68,9 +69,9 @@ class TestVit(unittest.TestCase):
     def setUp(self):
         cfg = ViTCfg(
             patch_size=4,
-            num_patches=14**2 / 4,
-            num_heads=1,
-            num_layers=1,
+            no_patches=14**2 // 4,
+            no_heads=1,
+            no_layers=1,
             embedding_dim=128,
             hidden_dim=128,
         )
@@ -90,7 +91,9 @@ class TestVit(unittest.TestCase):
 class TestResNet18(unittest.TestCase):
     def setUp(self):
         cfg = ResNetCfg()
-        self.model = ResNet18(key=jr.key(0), cfg=cfg)
+        self.model, self.state = eqx.nn.make_with_state(ResNet18)(
+            key=jr.key(0), cfg=cfg
+        )
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
         return super().setUp()
