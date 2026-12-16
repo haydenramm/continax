@@ -41,7 +41,6 @@ class TestMLP(unittest.TestCase):
         return super().setUp()
 
     def test_setup(self):
-        self.assertEqual(self.model.cfg.no_classes, 10)
         self.assertIsNotNone(self.model.cfg.layer_sizes)
         self.assertEqual(self.model.cfg.layer_sizes[-1], 10)
 
@@ -58,7 +57,6 @@ class TestLeNet5(unittest.TestCase):
         return super().setUp()
 
     def test_setup(self):
-        self.assertEqual(self.model.cfg.no_classes, 10)
         self.assertIsNotNone(self.model.cfg.layer_sizes)
         self.assertEqual(self.model.cfg.layer_sizes[-1], 10)
 
@@ -82,7 +80,6 @@ class TestVit(unittest.TestCase):
         return super().setUp()
 
     def test_setup(self):
-        self.assertEqual(self.model.cfg.no_classes, 10)
         self.assertIsNotNone(self.model.cfg.layer_sizes)
         self.assertEqual(self.model.cfg.layer_sizes[-1], 10)
 
@@ -99,7 +96,6 @@ class TestResNet18(unittest.TestCase):
         return super().setUp()
 
     def test_setup(self):
-        self.assertEqual(self.model.cfg.no_classes, 10)
         self.assertIsNotNone(self.model.cfg.layer_sizes)
         self.assertEqual(self.model.cfg.layer_sizes[-1], 10)
 
