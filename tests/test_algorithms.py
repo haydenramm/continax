@@ -1,5 +1,7 @@
 import unittest
 
+import jax
+import jax.numpy as jnp
 import jax.random as jr
 import optax
 
@@ -77,6 +79,9 @@ class TestVCL(unittest.TestCase):
         self.assertIsInstance(model_mus, LeNet5)
         self.assertIsInstance(model_sigmas, LeNet5)
 
+        flat_sigmas, _ = jax.flatten_util.ravel_pytree(model_sigmas)
+        self.assertTrue(jnp.all(flat_sigmas[flat_sigmas > 0]))
+
 
 class TestVOGN(unittest.TestCase):
     def setUp(self):
@@ -89,6 +94,9 @@ class TestVOGN(unittest.TestCase):
         (model_mus, model_sigmas) = vogn.run_continual_learning_loop(1)
         self.assertIsInstance(model_mus, LeNet5)
         self.assertIsInstance(model_sigmas, LeNet5)
+
+        flat_sigmas, _ = jax.flatten_util.ravel_pytree(model_sigmas)
+        self.assertTrue(jnp.all(flat_sigmas[flat_sigmas > 0]))
 
 
 class TestJoint(unittest.TestCase):
