@@ -36,10 +36,10 @@ class Joint(Algorithm):
     def train_single_task(self, epochs):
 
         @eqx.filter_jit
-        def step_ce(model, state, imgs, labels):
+        def step_ce(model, state, imgs, y):
             (batch_loss, acc), g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
-            )(model, imgs, labels)
+            )(model, imgs, y)
             updates, state = self.opt.update(g, state)
             return eqx.apply_updates(model, updates), state, batch_loss, acc
 
