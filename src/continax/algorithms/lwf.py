@@ -19,6 +19,7 @@ class LWF(Algorithm):
         lam_o: float = 1,  # for weighting the loss function
         apply_r2_penalty: bool = True,
         warmup_epochs: int = 0,
+        lam_l2: int = 1,
     ):
         super().__init__(model, dataloader_dict, optimizer)
 
@@ -41,6 +42,7 @@ class LWF(Algorithm):
         self.lam_o = lam_o
         self.apply_r2_penalty = apply_r2_penalty
         self.warmup_epochs = warmup_epochs
+        self.lam_l2 = lam_l2
 
     @staticmethod
     @eqx.filter_jit
@@ -54,7 +56,8 @@ class LWF(Algorithm):
     @staticmethod
     def r2_penalty(model_pytree):
         model_params = eqx.filter(model_pytree, eqx.is_array)
-        return sum(jax.tree.leaves(model_params))
+        flat_params, _ = jax.flatten_util.ravel_pytree(model_params)
+        return sum(flat_params)
 
     def train_single_task(self, idx, loader, epochs):
         self.shared_param_labels = {i: [] for i in range(idx)}
@@ -74,16 +77,15 @@ class LWF(Algorithm):
 
             (new_task_loss, acc), new_g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
-            )(model, imgs, y, self.temperature)
+            )(model, imgs, y)
             batch_loss += new_task_loss
             g = jax.tree.map(lambda g, ng: g + ng, g, new_g)
 
             if self.apply_r2_penalty:
-                regularization_loss, regularization_g = eqx.filter_value_and_grad(
-                    self.r2_penalty
-                )(model)
-                batch_loss += regularization_loss
-                g = jax.tree.map(lambda g, ng: g + self.lam_o * ng, g, regularization_g)
+                batch_loss += self.r2_penalty(model)
+                g = jax.tree.map(
+                    lambda g, p: g + self.lam_l2 * p, g, eqx.filter(model, eqx.is_array)
+                )
 
             for i, shared_param in enumerate(self.shared_model_params[:idx]):
                 old_model = model
@@ -101,12 +103,11 @@ class LWF(Algorithm):
                 g = jax.tree.map(lambda g, ng: g + self.lam_o * ng, g, new_g)
 
                 if self.apply_r2_penalty:
-                    regularization_loss, regularization_g = eqx.filter_value_and_grad(
-                        self.r2_penalty
-                    )(old_model)
-                    batch_loss += regularization_loss
+                    batch_loss += self.r2_penalty(model)
                     g = jax.tree.map(
-                        lambda g, ng: g + self.lam_o * ng, g, regularization_g
+                        lambda g, p: g + self.lam_l2 * p,
+                        g,
+                        eqx.filter(old_model, eqx.is_array),
                     )
 
             updates, state = self.opt.update(g, state)
@@ -121,7 +122,7 @@ class LWF(Algorithm):
             old_model.layers[-1] = shared_param
             old_task_labels = []
             for imgs, labels in loader:
-                self.shared_param_labels[i].append(jax.vmap(old_model)(imgs))
+                old_task_labels.append(jax.vmap(old_model)(imgs))
             self.shared_param_labels[i] = old_task_labels
 
         model = self.model

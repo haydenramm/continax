@@ -46,9 +46,16 @@ class TestLWF(unittest.TestCase):
         self.model = LeNet5(key=jr.key(0), cfg=CFG)
         return super().setUp()
 
-    def test_run_lwf_loop(self):
+    def test_run_lwf_loop_no_warmup(self):
         lwf = LWF(self.model, DATALOADER_DICT, OPT, warmup_epochs=1)
         (model, shared_params) = lwf.run_continual_learning_loop(1)
+        self.assertIsInstance(model, LeNet5)
+        self.assertIsInstance(shared_params, list)
+
+    def test_run_lwf_loop_warmup(self):
+        raise NotImplementedError
+        lwf = LWF(self.model, DATALOADER_DICT, OPT, warmup_epochs=1)
+        (model, shared_params) = lwf.run_continual_learning_loop(2)
         self.assertIsInstance(model, LeNet5)
         self.assertIsInstance(shared_params, list)
 
