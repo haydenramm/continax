@@ -47,9 +47,10 @@ class TestLWF(unittest.TestCase):
         return super().setUp()
 
     def test_run_lwf_loop(self):
-        lwf = LWF(self.model, DATALOADER_DICT, OPT)
-        model = lwf.run_continual_learning_loop(1)
+        lwf = LWF(self.model, DATALOADER_DICT, OPT, warmup_epochs=1)
+        (model, shared_params) = lwf.run_continual_learning_loop(1)
         self.assertIsInstance(model, LeNet5)
+        self.assertIsInstance(shared_params, list)
 
 
 class TestVCL(unittest.TestCase):
