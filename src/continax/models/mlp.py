@@ -21,10 +21,13 @@ class MLP(eqx.Module):
 
     def __init__(
         self,
-        key,
+        key: jax.Array | None = None,
         cfg: MLPCfg | dict | None = None,
     ) -> None:
         """Initialization function for Multilayer Perceptron Model."""
+
+        if key is None:
+            key = jr.key(0)
 
         if cfg is not None:
             self.cfg = replace(

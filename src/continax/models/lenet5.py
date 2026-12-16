@@ -28,8 +28,11 @@ class LeNet5(eqx.Module):
 
     logger = logging.getLogger(__name__)
 
-    def __init__(self, key, cfg: dict | None = None) -> None:
+    def __init__(self, key: jax.Array | None = None, cfg: dict | None = None) -> None:
         """LeNet5 Initialization method"""
+
+        if key is None:
+            key = jr.key(0)
 
         if cfg is not None:
             self.cfg = replace(LeNet5Cfg(), **cfg.__dict__)

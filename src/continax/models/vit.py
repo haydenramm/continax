@@ -12,13 +12,14 @@ __all__ = ["ViTCfg", "VisionTransformer"]
 class ViTCfg(eqx.Module):
     embedding_dim: int = eqx.field(default=512, static=True)
     hidden_dim: int = eqx.field(default=256, static=True)
-    num_heads: int = eqx.field(default=8, static=True)
-    num_layers: int = eqx.field(default=6, static=True)
+    no_heads: int = eqx.field(default=8, static=True)
+    no_layers: int = eqx.field(default=6, static=True)
     dropout_rate: float | None = eqx.field(default=None, static=True)
     patch_size: int = eqx.field(default=4, static=True)
-    num_patches: int = eqx.field(default=64, static=True)
-    num_classes: int = 10
+    no_patches: int = eqx.field(default=64, static=True)
+    no_classes: int = 10
     input_channels: int = eqx.field(default=1, static=True)
+    layer_sizes: tuple = eqx.field(default=(512, 10), static=True)
 
 
 class PatchEmbeddingCfg(eqx.Module):
@@ -30,7 +31,7 @@ class PatchEmbeddingCfg(eqx.Module):
 class AttentionBlockCfg(eqx.Module):
     input_shape: int | None = eqx.field(default=None, static=True)
     hidden_dim: int | None = eqx.field(default=None, static=True)
-    num_heads: int | None = eqx.field(default=None, static=True)
+    no_heads: int | None = eqx.field(default=None, static=True)
     dropout_rate: float | None = eqx.field(default=None, static=True)
 
 
@@ -107,7 +108,7 @@ class AttentionBlock(eqx.Module):
         self.layer_norm1 = eqx.nn.LayerNorm(self.cfg.input_shape)
         self.layer_norm2 = eqx.nn.LayerNorm(self.cfg.input_shape)
         self.attention = eqx.nn.MultiheadAttention(
-            self.cfg.num_heads, self.cfg.input_shape, key=key1
+            self.cfg.no_heads, self.cfg.input_shape, key=key1
         )
 
         self.linear1 = eqx.nn.Linear(
@@ -165,14 +166,18 @@ class VisionTransformer(eqx.Module):
     attention_blocks: list[AttentionBlock]
     dropout: eqx.nn.Dropout
     mlp: eqx.nn.Sequential
-    num_layers: int
+    no_layers: int
     cfg: ViTCfg
 
     def __init__(
         self,
-        key,
+        key: jax.Array | None = None,
         cfg: ViTCfg | dict | None = None,
     ):
+
+        if key is None:
+            key = jr.key(0)
+
         key1, key2, key3, key4, key5 = jr.split(key, 5)
 
         if cfg is None:
@@ -195,17 +200,17 @@ class VisionTransformer(eqx.Module):
         self.patch_embedding = PatchEmbedding(patch_embedding_cfg, key1)
 
         self.positional_embedding = jr.normal(
-            key2, (self.cfg.num_patches + 1, self.cfg.embedding_dim)
+            key2, (self.cfg.no_patches + 1, self.cfg.embedding_dim)
         )
 
         self.cls_token = jr.normal(key3, (1, self.cfg.embedding_dim))
 
-        self.num_layers = self.cfg.num_layers
+        self.no_layers = self.cfg.no_layers
 
         block_cfg = {
             "input_shape": self.cfg.embedding_dim,
             "hidden_dim": self.cfg.hidden_dim,
-            "num_heads": self.cfg.num_heads,
+            "no_heads": self.cfg.no_heads,
             "dropout_rate": self.cfg.dropout_rate,
         }
         self.attention_blocks = [
@@ -213,7 +218,7 @@ class VisionTransformer(eqx.Module):
                 block_cfg,
                 key4,
             )
-            for _ in range(self.num_layers)
+            for _ in range(self.no_layers)
         ]
 
         self.dropout = eqx.nn.Dropout(self.cfg.dropout_rate)
@@ -221,7 +226,7 @@ class VisionTransformer(eqx.Module):
         self.mlp = eqx.nn.Sequential(
             [
                 eqx.nn.LayerNorm(self.cfg.embedding_dim),
-                eqx.nn.Linear(self.cfg.embedding_dim, self.cfg.num_classes, key=key5),
+                eqx.nn.Linear(self.cfg.embedding_dim, self.cfg.no_classes, key=key5),
             ]
         )
 
@@ -249,7 +254,7 @@ class VisionTransformer(eqx.Module):
             : x.shape[0]
         ]  # Slice to the same length as x, as the positional embedding may be longer.
 
-        d_key, *attention_keys = jr.split(dropout_key, num=self.num_layers + 1)
+        d_key, *attention_keys = jr.split(dropout_key, num=self.no_layers + 1)
 
         enable_dropout = False
         if self.cfg.dropout_rate is not None and self.cfg.dropout_rate != 0:
