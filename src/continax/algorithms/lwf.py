@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import equinox as eqx
 import jax
 import jax.numpy as jnp
@@ -5,6 +7,14 @@ import jax.random as jr
 import optax
 
 from .algorithm import Algorithm
+
+
+class LWFConfig(eqx.Module):
+    temperature: int = 2
+    lam_o: float = 1
+    apply_r2_penalty: bool = True
+    warmup_epochs: int = 0
+    lam_l2: int = 1
 
 
 class LWF(Algorithm):
@@ -15,15 +25,16 @@ class LWF(Algorithm):
         optimizer,
         *,
         shared_params_key: jax.Array | None = None,
-        temperature: int = 2,  # for modified labels
-        lam_o: float = 1,  # for weighting the loss function
-        apply_r2_penalty: bool = True,
-        warmup_epochs: int = 0,
-        lam_l2: int = 1,
+        cfg: LWFConfig | dict,
     ):
         super().__init__(model, dataloader_dict, optimizer)
 
         no_tasks = len(dataloader_dict)
+
+        if cfg is None:
+            self.cfg = LWFConfig()
+        else:
+            self.cfg = replace(LWFConfig(), **cfg.__dict__)
 
         if shared_params_key is None:
             shared_params_key = jr.key(0)
@@ -37,12 +48,6 @@ class LWF(Algorithm):
             )
             for i in range(no_tasks)
         ]
-
-        self.temperature = temperature
-        self.lam_o = lam_o
-        self.apply_r2_penalty = apply_r2_penalty
-        self.warmup_epochs = warmup_epochs
-        self.lam_l2 = lam_l2
 
     @staticmethod
     @eqx.filter_jit
@@ -81,10 +86,12 @@ class LWF(Algorithm):
             batch_loss += new_task_loss
             g = jax.tree.map(lambda g, ng: g + ng, g, new_g)
 
-            if self.apply_r2_penalty:
+            if self.cfg.apply_r2_penalty:
                 batch_loss += self.r2_penalty(model)
                 g = jax.tree.map(
-                    lambda g, p: g + self.lam_l2 * p, g, eqx.filter(model, eqx.is_array)
+                    lambda g, p: g + self.cfg.lam_l2 * p,
+                    g,
+                    eqx.filter(model, eqx.is_array),
                 )
 
             for i, shared_param in enumerate(self.shared_model_params[:idx]):
@@ -97,15 +104,15 @@ class LWF(Algorithm):
                     old_model,
                     imgs,
                     old_labels,
-                    self.temperature,
+                    self.cfg.temperature,
                 )
                 batch_loss += old_task_loss
-                g = jax.tree.map(lambda g, ng: g + self.lam_o * ng, g, new_g)
+                g = jax.tree.map(lambda g, ng: g + self.cfg.lam_o * ng, g, new_g)
 
-                if self.apply_r2_penalty:
+                if self.cfg.apply_r2_penalty:
                     batch_loss += self.r2_penalty(model)
                     g = jax.tree.map(
-                        lambda g, p: g + self.lam_l2 * p,
+                        lambda g, p: g + self.cfg.lam_l2 * p,
                         g,
                         eqx.filter(old_model, eqx.is_array),
                     )
@@ -130,7 +137,7 @@ class LWF(Algorithm):
             model.layers[-1] = self.shared_model_params[idx]
         state = self.opt.init(eqx.filter(model, eqx.is_array))
         for epoch in range(1, epochs + 1):
-            if epoch == self.warmup_epochs + 1 and idx > 0:
+            if epoch == self.cfg.warmup_epochs + 1 and idx > 0:
                 print("Warmup complete.")
 
             epoch_loss = 0.0
@@ -138,7 +145,7 @@ class LWF(Algorithm):
             for batch_no, (imgs, labels) in enumerate(loader):
                 y = self.one_hot(labels)
 
-                if epoch > self.warmup_epochs and idx > 0:
+                if epoch > self.cfg.warmup_epochs and idx > 0:
                     model, state, batch_loss, acc = step(
                         model, state, imgs, y, batch_no
                     )
