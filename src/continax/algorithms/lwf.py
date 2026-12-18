@@ -5,6 +5,7 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import optax
+from jax import lax
 
 from .algorithm import Algorithm
 
@@ -94,28 +95,29 @@ class LWF(Algorithm):
                     eqx.filter(model, eqx.is_array),
                 )
 
-            for i, shared_param in enumerate(self.shared_model_params[:idx]):
+            def old_parameter_loss(carry, x):
                 old_model = model
-                old_model.layers[-1] = shared_param
-                old_labels = self.shared_param_labels[i][batch_no]
+                old_model.layers[-1] = x
+                old_labels = self.shared_param_labels[carry][batch_no]
                 (old_task_loss, acc), new_g = eqx.filter_value_and_grad(
                     self.ce_loss_with_temperature, has_aux=True
-                )(
-                    old_model,
-                    imgs,
-                    old_labels,
-                    self.cfg.temperature,
-                )
-                batch_loss += old_task_loss
-                g = jax.tree.map(lambda g, ng: g + self.cfg.lam_o * ng, g, new_g)
+                )(old_model, imgs, old_labels, self.cfg.temperature)
 
                 if self.cfg.apply_r2_penalty:
-                    batch_loss += self.r2_penalty(model)
-                    g = jax.tree.map(
+                    old_task_loss += self.r2_penalty(model)
+                    new_g = jax.tree.map(
                         lambda g, p: g + self.cfg.lam_l2 * p,
                         g,
                         eqx.filter(old_model, eqx.is_array),
                     )
+
+                return None, (old_task_loss, new_g)
+
+            _, losses_and_grads = lax.scan(xs=self.shared_model_params[:idx])
+
+            raise NotImplementedError(
+                "Error: have not implemented methof for adding old task penalty to gradient and loss"
+            )
 
             updates, state = self.opt.update(g, state)
             return eqx.apply_updates(model, updates), state, batch_loss, acc
@@ -124,13 +126,19 @@ class LWF(Algorithm):
         current_losses = []
 
         # Get labels from old parameters for KD objective.
-        for i, shared_param in enumerate(self.shared_model_params[:idx]):
+        def single_task_label(carry, x):
             old_model = self.model
-            old_model.layers[-1] = shared_param
+            old_model.layers[-1] = x
             old_task_labels = []
-            for imgs, labels in loader:
+            for imgs, _ in loader:
                 old_task_labels.append(jax.vmap(old_model)(imgs))
-            self.shared_param_labels[i] = old_task_labels
+            return None, old_task_labels
+
+        _, old_labels = lax.scan(
+            f=single_task_label, init=0, xs=self.shared_model_params[:idx]
+        )
+
+        self.shared_param_labels = {i: o_label for i, o_label in old_labels}
 
         model = self.model
         if idx > 0:
