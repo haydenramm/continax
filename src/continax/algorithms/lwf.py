@@ -135,6 +135,7 @@ class LWF(Algorithm):
                 batch_loss, g = apply_r2_penalty(model, batch_loss, g)
 
             # OLD TASK LOSS
+            new_shared_model_params = [model.layers[-1]]
             for i, final_layer in enumerate(self.shared_model_params[:idx]):
                 old_model = model
                 old_model.layers[-1] = final_layer
@@ -157,10 +158,16 @@ class LWF(Algorithm):
                 batch_loss += old_task_loss
 
                 updates, s = old_opt.update(new_g_old_params, s)
-                self.shared_model_params[i] = eqx.apply_updates(final_layer, updates)
+                new_shared_model_params.append(eqx.apply_updates(final_layer, updates))
 
             updates, state = self.opt.update(g, state)
-            return eqx.apply_updates(model, updates), state, batch_loss, acc
+            return (
+                eqx.apply_updates(model, updates),
+                new_shared_model_params,
+                state,
+                batch_loss,
+                acc,
+            )
 
         current_accs = []
         current_losses = []
@@ -196,7 +203,7 @@ class LWF(Algorithm):
                 y = self.one_hot(labels)
 
                 if epoch > self.cfg.warmup_epochs and idx > 0:
-                    self.model, state, batch_loss, acc = step(
+                    self.model, self.shared_model_params, state, batch_loss, acc = step(
                         self.model, state, imgs, y, batch_no
                     )
                 else:
