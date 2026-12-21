@@ -17,7 +17,7 @@ class ViTCfg(eqx.Module):
     dropout_rate: float | None = eqx.field(default=None, static=True)
     patch_size: int = eqx.field(default=4, static=True)
     no_patches: int = eqx.field(default=64, static=True)
-    no_classes: int = 10
+    no_classes: int = eqx.field(default=10, static=True)
     input_channels: int = eqx.field(default=1, static=True)
     layer_sizes: tuple = eqx.field(default=(512, 10), static=True)
 
