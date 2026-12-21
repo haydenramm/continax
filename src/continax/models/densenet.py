@@ -3,6 +3,7 @@ Implementation adapted from https://uvadlc-notebooks.readthedocs.io/en/latest/tu
 """
 
 import equinox as eqx
+import jax
 import jax.numpy as jnp
 
 
@@ -23,22 +24,28 @@ class DenseLayer(eqx.Module):
     growth_rate: int  # Number of output channels of the 3x3 convolution
     act_fn: callable  # Activation function
 
-    @eqx.nn.compact
-    def __call__(self, x, train=True):
-        z = eqx.nn.BatchNorm()(x, use_running_average=not train)
-        z = self.act_fn(z)
-        z = eqx.nn.Conv(
-            self.bn_size * self.growth_rate,
+    def __init__(self, name, bases, dict, /, **kwds):
+        self.batch_norm = eqx.nn.BatchNorm()
+        self.conv1 = eqx.nn.Conv2d(
+            in_channels=self.in_chans,
+            out_channels=self.bn_size * self.growth_rate,
             kernel_size=(1, 1),
             use_bias=False,
-        )(z)
-        z = eqx.nn.BatchNorm()(z, use_running_average=not train)
-        z = self.act_fn(z)
-        z = eqx.nn.Conv(
-            self.growth_rate,
+        )
+        self.conv2 = eqx.nn.Conv2d(
+            in_channels=self.bn_size * self.growth_rate,
+            out_channels=self.bn_size * self.growth_rate,
             kernel_size=(3, 3),
             use_bias=False,
-        )(z)
+        )
+
+    def __call__(self, x):
+        z = self.batch_norm(x)
+        z = self.act_fn(z)
+        z = self.conv1(z)
+        z = self.batch_norm(x)
+        z = self.act_fn(z)
+        z = self.conv2(z)
         x_out = jnp.concatenate([x, z], axis=-1)
         return x_out
 
@@ -48,41 +55,58 @@ class DenseBlock(eqx.Module):
     bn_size: int  # Bottleneck size to use in the dense layers
     growth_rate: int  # Growth rate to use in the dense layers
     act_fn: callable  # Activation function to use in the dense layers
+    layers: list
 
-    @eqx.nn.compact
-    def __call__(self, x, train=True):
-        for _ in range(self.num_layers):
-            x = DenseLayer(
+    def __init__(self, name, bases, dict, /, **kwds):
+        self.layers = [
+            DenseLayer(
                 bn_size=self.bn_size, growth_rate=self.growth_rate, act_fn=self.act_fn
-            )(x, train=train)
+            )
+            for i in self.num_layers
+        ]
+
+    def __call__(self, x):
+        for layer in self.layers:
+            x = layer(x)
         return x
 
 
 class TransitionLayer(eqx.Module):
     c_out: int  # Output feature size
     act_fn: callable  # Activation function
+    layers: list
+    batch_norm: eqx.Module
+    conv: eqx.Module
+    pool: eqx.Module
 
-    @eqx.nn.compact
+    def __init__(self, name, bases, dict, /, **kwds):
+
+        self.batch_norm = eqx.nn.BatchNorm()
+
+        self.conv = eqx.nn.Conv(
+            out_channels=self.c_out, kernel_size=(1, 1), use_bias=False
+        )
+        self.pool = eqx.nn.AvgPool2d(kernel_size=(2, 2), stride=(2, 2))
+
     def __call__(self, x, train=True):
-        x = eqx.nn.BatchNorm()(x, use_running_average=not train)
+        x = self.batch_norm(x)
         x = self.act_fn(x)
-        x = eqx.nn.Conv(
-            self.c_out,
-            kernel_size=(1, 1),
-            use_bias=False,
-        )(x)
-        x = eqx.nn.avg_pool(x, (2, 2), strides=(2, 2))
+        x = self.conv(x)
+        x = self.pool(x)
         return x
 
 
 class DenseNet(eqx.Module):
     num_classes: int
-    act_fn: callable = eqx.nn.relu
+    act_fn: callable = jax.nn.relu
     num_layers: tuple = (6, 6, 6, 6)
     bn_size: int = 2
     growth_rate: int = 16
+    cfg: dict | DenseNetCfg
 
-    @eqx.nn.compact
+    def __init__(self, key, cfg):
+        self.cfg = cfg
+
     def __call__(self, x, train=True):
         c_hidden = (
             self.growth_rate * self.bn_size
