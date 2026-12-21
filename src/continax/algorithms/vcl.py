@@ -14,6 +14,7 @@ from continax.benchmarks import numpy_collate
 
 class VCL(Algorithm):
     mus: callable
+    sigmas: callable
     rhos: callable
 
     def __init__(
@@ -304,5 +305,7 @@ class VCL(Algorithm):
 
         self.epochs = epochs
 
-        sigmas = jax.tree.map(lambda r: jnp.sqrt(jax.nn.softplus(r) + 1e-8), self.rhos)
-        return (self.mus, sigmas)
+        self.sigmas = jax.tree.map(
+            lambda r: jnp.sqrt(jax.nn.softplus(r) + 1e-8), self.rhos
+        )
+        return (self.mus, self.sigmas)

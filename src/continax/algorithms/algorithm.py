@@ -69,6 +69,9 @@ class Algorithm(ABC):
     def train_single_task(self, idx: int, loader: DataLoader, epochs: int):
         pass
 
+    def visualize(self):
+        raise NotImplementedError
+
     def run_continual_learning_loop(self, epochs: int | list) -> eqx.Module:
 
         no_tasks = len(self.dataloader_dict)

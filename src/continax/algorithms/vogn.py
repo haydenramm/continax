@@ -205,4 +205,5 @@ class VOGN(Algorithm):
 
         self.epochs = epochs
 
-        return (self.mus, self.ss)
+        self.sigmas = jax.tree.map(lambda v: jnp.sqrt(v + 1e-8), self.ss)
+        return (self.mus, self.sigmas)
