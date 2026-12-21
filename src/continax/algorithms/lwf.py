@@ -5,7 +5,7 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import optax
-from jax import lax
+from torch.utils.data import DataLoader
 
 from .algorithm import Algorithm
 
@@ -65,22 +65,66 @@ class LWF(Algorithm):
         flat_params, _ = jax.flatten_util.ravel_pytree(model_params)
         return sum(flat_params)
 
+    def validate_single_task(self, idx, loader: DataLoader):
+        acc = 0.0
+        loss = 0.0
+        model = self.model
+        model.layers[-1] = self.shared_model_params[idx]
+        for imgs, labels in loader:
+            y = self.one_hot(labels)
+            logits = jax.jit(jax.vmap(model))(imgs)
+
+            acc += jax.jit(jnp.mean)(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
+
+            loss += jax.jit(jnp.mean)(optax.softmax_cross_entropy(logits, y))
+
+        acc = acc / len(loader)
+        loss = loss / len(loader)
+        return (acc, loss)
+
+    def validate_other_tasks(self, idx: int):
+        # VALIDATE ON OLD TASK
+        for j in range(len(self.dataloader_dict)):
+            if j != idx:
+                acc_j, loss_j = self.validate_single_task(
+                    idx, loader=self.dataloader_dict[j]
+                )
+                self.stats[j]["accs"].append(acc_j)
+                self.stats[j]["losses"].append(loss_j)
+
     def train_single_task(self, idx, loader, epochs):
         self.shared_param_labels = {i: [] for i in range(idx)}
 
         @eqx.filter_jit
+        def apply_r2_penalty(model, batch_loss, g):
+            batch_loss += self.r2_penalty(model)
+            g = jax.tree.map(
+                lambda g, p: g + self.cfg.lam_l2 * p,
+                g,
+                eqx.filter(model, eqx.is_array),
+            )
+            return batch_loss, g
+
+        @eqx.filter_jit
         def step_warmup(model, state, imgs, y):
+            """Warmup steps only optimize on the new task until convergence."""
             (batch_loss, acc), g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
             )(model, imgs, y)
+
+            if self.cfg.apply_r2_penalty:
+                batch_loss, g = apply_r2_penalty(model, batch_loss, g)
+
             updates, state = self.opt.update(g, state)
             return eqx.apply_updates(model, updates), state, batch_loss, acc
 
-        @eqx.filter_jit
+        # @eqx.filter_jit
         def step(model, state, imgs, y, batch_no):
+
             batch_loss = 0.0
             g = jax.tree.map(lambda p: 0, eqx.filter(model, eqx.is_array))
 
+            # NEW TASK LOSS
             (new_task_loss, acc), new_g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
             )(model, imgs, y)
@@ -88,36 +132,32 @@ class LWF(Algorithm):
             g = jax.tree.map(lambda g, ng: g + ng, g, new_g)
 
             if self.cfg.apply_r2_penalty:
-                batch_loss += self.r2_penalty(model)
-                g = jax.tree.map(
-                    lambda g, p: g + self.cfg.lam_l2 * p,
-                    g,
-                    eqx.filter(model, eqx.is_array),
-                )
+                batch_loss, g = apply_r2_penalty(model, batch_loss, g)
 
-            def old_parameter_loss(carry, x):
+            # OLD TASK LOSS
+            for i, final_layer in enumerate(self.shared_model_params[:idx]):
                 old_model = model
-                old_model.layers[-1] = x
-                old_labels = self.shared_param_labels[carry][batch_no]
-                (old_task_loss, acc), new_g = eqx.filter_value_and_grad(
+                old_model.layers[-1] = final_layer
+                old_labels = self.shared_param_labels[i][batch_no]
+                old_opt = self.opt
+                s = self.opt.init(final_layer)
+
+                (old_task_loss, _), new_g = eqx.filter_value_and_grad(
                     self.ce_loss_with_temperature, has_aux=True
                 )(old_model, imgs, old_labels, self.cfg.temperature)
 
+                new_g_old_params = new_g.layers[-1]
                 if self.cfg.apply_r2_penalty:
-                    old_task_loss += self.r2_penalty(model)
-                    new_g = jax.tree.map(
-                        lambda g, p: g + self.cfg.lam_l2 * p,
-                        g,
-                        eqx.filter(old_model, eqx.is_array),
+                    old_task_loss, new_g_old_params = apply_r2_penalty(
+                        old_model.layers[-1],
+                        batch_loss=old_task_loss,
+                        g=new_g_old_params,
                     )
 
-                return None, (old_task_loss, new_g)
+                batch_loss += old_task_loss
 
-            _, losses_and_grads = lax.scan(xs=self.shared_model_params[:idx])
-
-            raise NotImplementedError(
-                "Error: have not implemented methof for adding old task penalty to gradient and loss"
-            )
+                updates, s = old_opt.update(new_g_old_params, s)
+                self.shared_model_params[i] = eqx.apply_updates(final_layer, updates)
 
             updates, state = self.opt.update(g, state)
             return eqx.apply_updates(model, updates), state, batch_loss, acc
@@ -126,24 +166,26 @@ class LWF(Algorithm):
         current_losses = []
 
         # Get labels from old parameters for KD objective.
-        def single_task_label(carry, x):
+        def single_task_label(i):
             old_model = self.model
-            old_model.layers[-1] = x
+            old_model.layers[-1] = self.shared_model_params[i]
             old_task_labels = []
             for imgs, _ in loader:
                 old_task_labels.append(jax.vmap(old_model)(imgs))
-            return None, old_task_labels
+            return old_task_labels
 
-        _, old_labels = lax.scan(
-            f=single_task_label, init=0, xs=self.shared_model_params[:idx]
-        )
-
-        self.shared_param_labels = {i: o_label for i, o_label in old_labels}
-
-        model = self.model
         if idx > 0:
-            model.layers[-1] = self.shared_model_params[idx]
-        state = self.opt.init(eqx.filter(model, eqx.is_array))
+            shared_param_labels_list = []
+            for i in range(idx):
+                shared_param_labels_list.append(single_task_label(i))
+
+            self.shared_param_labels = {
+                i: o_label for i, o_label in enumerate(shared_param_labels_list)
+            }
+
+        self.model.layers[-1] = self.shared_model_params[idx]
+
+        state = self.opt.init(eqx.filter(self.model, eqx.is_array))
         for epoch in range(1, epochs + 1):
             if epoch == self.cfg.warmup_epochs + 1 and idx > 0:
                 print("Warmup complete.")
@@ -154,11 +196,13 @@ class LWF(Algorithm):
                 y = self.one_hot(labels)
 
                 if epoch > self.cfg.warmup_epochs and idx > 0:
-                    model, state, batch_loss, acc = step(
-                        model, state, imgs, y, batch_no
+                    self.model, state, batch_loss, acc = step(
+                        self.model, state, imgs, y, batch_no
                     )
                 else:
-                    model, state, batch_loss, acc = step_warmup(model, state, imgs, y)
+                    self.model, state, batch_loss, acc = step_warmup(
+                        self.model, state, imgs, y
+                    )
 
                 epoch_loss += batch_loss
                 epoch_acc += acc
@@ -172,7 +216,7 @@ class LWF(Algorithm):
             current_accs.append(epoch_acc)
             current_losses.append(loss)
 
-        self.shared_model_params[idx] = model.layers[-1]
+        self.shared_model_params[idx] = self.model.layers[-1]
 
         return current_accs, current_losses
 

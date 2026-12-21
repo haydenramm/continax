@@ -56,7 +56,6 @@ class TestLWF(unittest.TestCase):
         self.assertIsInstance(shared_params, list)
 
     def test_run_lwf_loop_warmup(self):
-        raise NotImplementedError
         cfg = LWFConfig(warmup_epochs=1)
         lwf = LWF(self.model, DATALOADER_DICT, OPT, cfg=cfg)
         (model, shared_params) = lwf.run_continual_learning_loop(2)
