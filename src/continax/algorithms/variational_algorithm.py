@@ -9,6 +9,9 @@ from .algorithm import Algorithm
 
 
 class VariationalAlgorithm(Algorithm):
+    mus: eqx.Module
+    sigmas: eqx.Module
+
     @staticmethod
     @eqx.filter_jit
     def ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array):
@@ -18,6 +21,10 @@ class VariationalAlgorithm(Algorithm):
     @abstractmethod
     def run_continual_learning_loop(self, epochs):
         return self.mus, self.sigmas
+
+    def save_model(self, path):
+        eqx.tree_serialise_leaves(path_or_file=f"{path}_mus", pytree=self.mus)
+        eqx.tree_serialise_leaves(path_or_file=f"{path}_sigmas", pytree=self.mus)
 
     def visualize(self):
         raise NotImplementedError

@@ -3,6 +3,7 @@ from abc import ABC, abstractmethod
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import matplotlib.pyplot as plt
 import optax
 from torch.utils.data import DataLoader
 
@@ -10,6 +11,9 @@ from continax.visual import Visualizer
 
 
 class Algorithm(ABC):
+    model: eqx.Module
+    algorithm_name: str
+
     def __init__(
         self, model: eqx.Module, dataloader_dict: dict[DataLoader], optimizer: callable
     ):
@@ -69,8 +73,27 @@ class Algorithm(ABC):
     def train_single_task(self, idx: int, loader: DataLoader, epochs: int):
         pass
 
-    def visualize(self):
-        raise NotImplementedError
+    def visualize_performance(self):
+
+        fig, axs = plt.subplots(figsize=(16, 9), ncols=1, nrows=1)
+        fig.suptitle(f"{self.algorithm_name} CL")
+
+        # Plot losses and accuracies across tasks
+        xs = jnp.arange(sum(self.epochs))
+        for i in range(len(self.stats)):
+            axs.plot(xs, self.stats[i]["acc"], label=f"Task {i} accuracy")
+            axs.plot(xs, self.stats[i]["losses"], label=f"Task {i} accuracy")
+
+        # Plot task boundaries as vertical dashed lines
+        for j in range(self.epochs):
+            axs.vlines(x=(j + 1) * self.epochs[0], linestyles="--", color="r")
+
+        axs.legend()
+        axs.set_xlabel("Number of epochs")
+        fig.tight_layout()
+
+    def save_model(self, path):
+        eqx.tree_serialise_leaves(path_or_file=path, pytree=self.model)
 
     def run_continual_learning_loop(self, epochs: int | list) -> eqx.Module:
 
