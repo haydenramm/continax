@@ -7,36 +7,59 @@ import matplotlib.pyplot as plt
 import optax
 from torch.utils.data import DataLoader
 
-from continax.visual import Visualizer
-
 
 class Algorithm(ABC):
+    """Algorithm abstract base class. All continual learning algorithms are children of this class, and accept
+    a dictionary of dataloader objects, a model, and an optimizer at initialization.
+
+    Attributes:
+        model (eqx.Module):     Jax PyTree representing the model to be trained by the algorithm.
+        algorithm_name (str):   String identifier for current algorithm.
+        dataloader_dict (dict): Dictionary of dataloaders, keyed by an integer index denoting each task.
+        opt (callable):         Instance of an optax optimizer object used to update the model parameters.
+        stats (dict):           Dictionary of loss and accuracy statistics for each task at each epoch.
+    """
+
     model: eqx.Module
     algorithm_name: str
 
     def __init__(
         self, model: eqx.Module, dataloader_dict: dict[DataLoader], optimizer: callable
-    ):
+    ) -> None:
+        """Initialization function for the Algorithm base class.
+
+        Args:
+            model (eqx.Module):     A deep learning model pytree to be optimized across multiple tasks.
+            dataloader_dict (dict): A dictionary of dataloaders, with integer keys indexing the task number, and value objects
+                                    being instances of the dataloader class.
+            optimizer (callable):   Optimizer object from the optax library, e.g. optax.adam.
+        """
         super().__init__()
         self.model = model
         self.dataloader_dict = dataloader_dict
         self.opt = optimizer
 
+        # Dictionary used to store accuracy and loss for each task.
         self.stats = {
             k: {"accs": [], "losses": []} for k in range(len(dataloader_dict))
         }
 
-    def display_stats(self):
-        if self.stats is None:
-            raise ValueError(
-                "Error: no statistics found. Have you run the training loop yet?"
-            )
-        vi = Visualizer(self.stats, self.epochs)
-        vi.plot()
+    def validate_single_task(self, loader: DataLoader) -> tuple[float, float]:
+        """Performs validation on a single task's dataloader object. Used to check performance on a certain task
+        when training on another one.
 
-    def validate_single_task(self, loader: DataLoader):
+        Args:
+            loader (DataLoader): Dataloader object for the task on which we perform validation. This can be a previously
+                                 observed task, or a future task on which we haven't yet trained.
+
+        Returns:
+            acc (float):  Task accuracy as a fraction between 0.0 and 1.0 on the previous task.
+            loss (float): Gross mean batch loss loss on the previous task as a float.
+        """
         acc = 0.0
         loss = 0.0
+
+        # Iterate over batches in dataloader.s
         for imgs, labels in loader:
             y = self.one_hot(labels)
             logits = jax.jit(jax.vmap(self.model))(imgs)
@@ -45,21 +68,39 @@ class Algorithm(ABC):
 
             loss += jax.jit(jnp.mean)(optax.softmax_cross_entropy(logits, y))
 
+        # Take mean of accuracy and loss across batches.
         acc = acc / len(loader)
         loss = loss / len(loader)
         return (acc, loss)
 
     def validate_other_tasks(self, idx: int):
-        # VALIDATE ON OLD TASK
+        """Loop for performing validation on all tasks except the current task. This includes both
+        future and previous tasks.
+
+        Args:
+            idx (int): Index of the current task, which we will exclude from the validation loop.
+        """
+
+        # Loop through all other tasks.
         for j in range(len(self.dataloader_dict)):
             if j != idx:
                 acc_j, loss_j = self.validate_single_task(
                     loader=self.dataloader_dict[j]
                 )
+
+                # Append loss and accuracy at current epoch to stats attribute.
                 self.stats[j]["accs"].append(acc_j)
                 self.stats[j]["losses"].append(loss_j)
 
     def one_hot(self, labels: jax.Array):
+        """Method for encoding target labels as one-hot vectors.
+
+        Args:
+            labels (jax.Array): Target (ground-truth) labels that are not one-hot encoded.
+
+        Returns:
+            out (jax.Array): Ground truth labels as one-hot encoded vectors.
+        """
         return jax.nn.one_hot(labels, self.model.cfg.no_classes)
 
     @staticmethod
