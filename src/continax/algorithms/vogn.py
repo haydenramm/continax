@@ -24,6 +24,8 @@ class VOGNCfg(eqx.Module):
 
 
 class VOGN(Algorithm):
+    algorithm_name: str = "VOGN"
+
     def __init__(
         self,
         model,

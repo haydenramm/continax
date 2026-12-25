@@ -6,6 +6,8 @@ from continax.algorithms import Algorithm
 
 
 class EWC(Algorithm):
+    algorithm_name: str = "EWC"
+
     def __init__(
         self,
         model: eqx.Module,

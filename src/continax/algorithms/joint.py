@@ -7,6 +7,8 @@ from continax.benchmarks.vision import numpy_collate
 
 
 class Joint(Algorithm):
+    algorithm_name: str = "Joint"
+
     def __init__(self, model, dataloader_dict, optimizer):
         super().__init__(model, dataloader_dict, optimizer)
         self.combined_stats = {"accs": [], "losses": []}

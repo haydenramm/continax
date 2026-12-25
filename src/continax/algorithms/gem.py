@@ -9,6 +9,8 @@ from continax.algorithms import Algorithm
 
 
 class GEM(Algorithm):
+    algorithm_name: str = "GEM"
+
     def __init__(self, model, dataloader_dict, optimizer, *, memoryset_size: int):
         super().__init__(model, dataloader_dict, optimizer)
         self.memory_loaders = self._initialize_memory_loaders(

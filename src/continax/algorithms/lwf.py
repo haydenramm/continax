@@ -19,6 +19,8 @@ class LWFConfig(eqx.Module):
 
 
 class LWF(Algorithm):
+    algorithm_name: str = "LwF"
+
     def __init__(
         self,
         model,

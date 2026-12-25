@@ -5,6 +5,8 @@ from continax.algorithms import Algorithm
 
 
 class NaiveFinetune(Algorithm):
+    algorithm_name: str = "NaiveFinetune"
+
     def __init__(self, model, dataloader_dict, optimizer):
         super().__init__(model, dataloader_dict, optimizer)
 

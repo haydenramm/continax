@@ -13,6 +13,7 @@ from continax.benchmarks import numpy_collate
 
 
 class VCL(Algorithm):
+    algorithm_name: str = "VCL"
     mus: callable
     sigmas: callable
     rhos: callable
