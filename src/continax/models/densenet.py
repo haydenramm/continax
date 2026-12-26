@@ -8,38 +8,77 @@ import jax.numpy as jnp
 
 
 class DenseNetCfg(eqx.Module):
-    pass
+    no_classes: int
+    activation: callable = jax.nn.relu
+    no_layers: tuple = (6, 6, 6, 6)
+    bn_size: int = 2
+    growth_rate: int = 16
 
 
 class DenseBlockCfg(eqx.Module):
-    pass
+    no_layers: int  # Number of dense layers to apply in the block
+    bn_size: int  # Bottleneck size to use in the dense layers
+    growth_rate: int  # Growth rate to use in the dense layers
+    act_fn: callable  # Activation function to use in the dense layers
+    layers: list
 
 
 class TransitionLayerCfg(eqx.Module):
-    pass
+    c_out: int  # Output feature size
+    activation: callable  # Activation function
+    layers: list
+    batch_norm: eqx.Module
+    conv: eqx.Module
+    pool: eqx.Module
 
 
-class DenseLayer(eqx.Module):
+class DenseLayerCfg(eqx.Module):
     bn_size: int  # Bottleneck size (factor of growth rate) for the output of the 1x1 convolution
     growth_rate: int  # Number of output channels of the 3x3 convolution
     act_fn: callable  # Activation function
 
-    def __init__(self, name, bases, dict, /, **kwds):
-        self.batch_norm = eqx.nn.BatchNorm()
-        self.conv1 = eqx.nn.Conv2d(
+
+class DenseLayer(eqx.Module):
+    layers: list
+
+    def __init__(self, key, cfg):
+
+        self.cfg = cfg
+        self.layers = self._build_network()
+
+    def _build_network(self):
+
+        batch_norm = eqx.nn.BatchNorm()
+        conv1 = eqx.nn.Conv2d(
             in_channels=self.in_chans,
             out_channels=self.bn_size * self.growth_rate,
             kernel_size=(1, 1),
             use_bias=False,
         )
-        self.conv2 = eqx.nn.Conv2d(
+        conv2 = eqx.nn.Conv2d(
             in_channels=self.bn_size * self.growth_rate,
             out_channels=self.bn_size * self.growth_rate,
             kernel_size=(3, 3),
             use_bias=False,
         )
 
+        concatenate_layer = eqx.nn.Lambda(lambda x, z: jnp.concatenate([x, z], axis=-1))
+
+        return [
+            batch_norm,
+            self.cfg.activation,
+            conv1,
+            batch_norm,
+            self.cfg.activation,
+            conv2,
+            concatenate_layer,
+        ]
+
     def __call__(self, x):
+        for layer in self.layers:
+            x = layer(x)
+
+        return x
         z = self.batch_norm(x)
         z = self.act_fn(z)
         z = self.conv1(z)
@@ -51,18 +90,12 @@ class DenseLayer(eqx.Module):
 
 
 class DenseBlock(eqx.Module):
-    num_layers: int  # Number of dense layers to apply in the block
-    bn_size: int  # Bottleneck size to use in the dense layers
-    growth_rate: int  # Growth rate to use in the dense layers
-    act_fn: callable  # Activation function to use in the dense layers
-    layers: list
-
     def __init__(self, name, bases, dict, /, **kwds):
         self.layers = [
             DenseLayer(
                 bn_size=self.bn_size, growth_rate=self.growth_rate, act_fn=self.act_fn
             )
-            for i in self.num_layers
+            for i in self.no_layers
         ]
 
     def __call__(self, x):
@@ -72,66 +105,75 @@ class DenseBlock(eqx.Module):
 
 
 class TransitionLayer(eqx.Module):
-    c_out: int  # Output feature size
-    act_fn: callable  # Activation function
     layers: list
-    batch_norm: eqx.Module
-    conv: eqx.Module
-    pool: eqx.Module
+    cfg: TransitionLayerCfg
 
-    def __init__(self, name, bases, dict, /, **kwds):
+    def __init__(self, key, cfg: TransitionLayerCfg):
+        self.cfg = cfg
+        self.layers = self._build_network()
 
-        self.batch_norm = eqx.nn.BatchNorm()
+    def _build_network(self):
 
-        self.conv = eqx.nn.Conv(
-            out_channels=self.c_out, kernel_size=(1, 1), use_bias=False
-        )
-        self.pool = eqx.nn.AvgPool2d(kernel_size=(2, 2), stride=(2, 2))
+        batch_norm = eqx.nn.BatchNorm()
 
-    def __call__(self, x, train=True):
-        x = self.batch_norm(x)
-        x = self.act_fn(x)
-        x = self.conv(x)
-        x = self.pool(x)
+        conv = eqx.nn.Conv(out_channels=self.c_out, kernel_size=(1, 1), use_bias=False)
+        pool = eqx.nn.AvgPool2d(kernel_size=(2, 2), stride=(2, 2))
+
+        return [batch_norm, self.cfg.activation, conv, pool]
+
+    def __call__(self, x):
+        for layer in self.layers:
+            x = layer(x)
         return x
 
 
 class DenseNet(eqx.Module):
-    num_classes: int
-    act_fn: callable = jax.nn.relu
-    num_layers: tuple = (6, 6, 6, 6)
-    bn_size: int = 2
-    growth_rate: int = 16
+    layers: list
     cfg: dict | DenseNetCfg
 
     def __init__(self, key, cfg):
         self.cfg = cfg
 
-    def __call__(self, x, train=True):
-        c_hidden = (
-            self.growth_rate * self.bn_size
-        )  # The start number of hidden channels
+        self.layers = self._build_network()
 
-        x = eqx.nn.Conv(c_hidden, kernel_size=(3, 3))(x)
+    def _build_network(self):
+        layers = []
+        c_hidden = (self.cfg.growth_rate, self.cfg.bn_size)
 
-        for block_idx, num_layers in enumerate(self.num_layers):
-            x = DenseBlock(
-                num_layers=num_layers,
+        conv1 = eqx.nn.Conv(c_hidden, kernel_size=(3, 3))
+        layers.append(conv1)
+
+        for block_idx, no_layers in enumerate(self.no_layers):
+            block = DenseBlock(
+                no_layers=no_layers,
                 bn_size=self.bn_size,
                 growth_rate=self.growth_rate,
                 act_fn=self.act_fn,
-            )(x, train=train)
-            c_hidden += num_layers * self.growth_rate
+            )
+            layers.append(block)
+            c_hidden += no_layers * self.growth_rate
+
             if (
-                block_idx < len(self.num_layers) - 1
+                block_idx < len(self.no_layers) - 1
             ):  # Don't apply transition layer on last block
-                x = TransitionLayer(c_out=c_hidden // 2, act_fn=self.act_fn)(
-                    x, train=train
-                )
+                TransitionLayer(c_out=c_hidden // 2, act_fn=self.cfg.activation)
                 c_hidden //= 2
 
-        x = eqx.nn.BatchNorm()(x, use_running_average=not train)
-        x = self.act_fn(x)
-        x = x.mean(axis=(1, 2))
-        x = eqx.nn.Dense(self.num_classes)(x)
+        batch_norm = eqx.nn.BatchNorm()
+        layers.append(batch_norm)
+        layers.append(self.cfg.activation)
+
+        mean_layer = eqx.nn.Lambda(fn=lambda x: jnp.mean(x, axis=(1, 2)))
+        layers.append(mean_layer)
+
+        fc_layer = DenseLayer() or eqx.nn.Linear(
+            out_features=self.cfg.no_classes, use_bias=False
+        )
+        layers.append(fc_layer)
+
+        return layers
+
+    def __call__(self, x):
+        for layer in self.layers:
+            x = layer(x)
         return x
