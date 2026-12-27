@@ -1,5 +1,4 @@
 import time
-from dataclasses import replace
 
 import equinox as eqx
 import jax
@@ -11,7 +10,7 @@ from jax import lax
 from continax.algorithms import Algorithm
 
 
-class VOGNCfg(eqx.Module):
+class VOGNCfg:
     alpha: float = 1e-3
     beta1: float = 0.9
     beta2: float = 0.999
@@ -40,7 +39,7 @@ class VOGN(Algorithm):
         if vogn_cfg is None:
             self.cfg = VOGNCfg()
         else:
-            self.cfg = replace(VOGNCfg(), **vogn_cfg.__dict__)
+            self.cfg = vogn_cfg
 
         if self.cfg is None:
             raise TypeError("CFG is none")
