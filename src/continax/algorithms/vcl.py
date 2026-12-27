@@ -12,28 +12,27 @@ from continax.algorithms import Algorithm
 from continax.benchmarks import numpy_collate
 
 
+class VCLCfg:
+    mc_sample_no: int = 10
+    coreset_fraction: float | None = None
+    coreset_number: int | None = None
+
+
 class VCL(Algorithm):
     algorithm_name: str = "VCL"
     mus: callable
     sigmas: callable
     rhos: callable
 
-    def __init__(
-        self,
-        model,
-        dataloader_dict,
-        optimizer,
-        *,
-        mc_sample_no: int,
-        coreset_number: int | None = None,
-        coreset_fraction: float | None = None,
-    ):
+    def __init__(self, model, dataloader_dict, optimizer, cfg=None):
         super().__init__(model, dataloader_dict, optimizer)
 
-        self.coreset_fraction = coreset_fraction
-        self.coreset_number = coreset_number
+        if cfg is None:
+            self.cfg = VCLCfg()
+        else:
+            self.cfg = cfg
 
-        if coreset_fraction is None and coreset_number is None:
+        if self.cfg.coreset_fraction is None and self.cfg.coreset_number is None:
             raise ValueError(
                 "Error: must specify coreset size as either a fraction of the dataset or in absolute terms."
             )
@@ -47,8 +46,6 @@ class VCL(Algorithm):
 
         self.mus_cached = self.mus
         self.rhos_cached = self.rhos
-
-        self.mc_sample_no = mc_sample_no
 
         self.coreset = None
 
