@@ -102,9 +102,37 @@ class TestMNISTPipeline(unittest.TestCase):
                 self.assertLessEqual(jnp.round(jnp.max(imgs), 6), 1.0)
 
     def test_split_class_labels(self):
-        zeros_and_ones = SPLIT_MNIST[0].targets
-        twos_and_threes = SPLIT_MNIST[1].targets
-        raise NotImplementedError
+        zeros_and_ones = SPLIT_MNIST[0].dataset.indices
+        twos_and_threes = SPLIT_MNIST[1].dataset.indices
+
+        vanilla_mnist = get_vanilla_dataset(
+            dset_name="mnist", download=False, downsample_size=14, train=True
+        )
+
+        zeros_and_ones = vanilla_mnist.targets[zeros_and_ones]
+        twos_and_threes = vanilla_mnist.targets[twos_and_threes]
+
+        for label in zeros_and_ones:
+            if label.sum() == 0:
+                self.assertTrue(torch.equal(label, torch.full_like(label, 0)))
+            elif label.sum() == 1:
+                self.assertTrue(torch.equal(label, torch.full_like(label, 1)))
+
+            else:
+                raise ValueError(
+                    "Error: ground truth label in zeros and ones dataset is neither 0 or 1."
+                )
+
+        for label in twos_and_threes:
+            if label.sum() == 2:
+                self.assertTrue(torch.equal(label, torch.full_like(label, 2)))
+            elif label.sum() == 3:
+                self.assertTrue(torch.equal(label, torch.full_like(label, 3)))
+
+            else:
+                raise ValueError(
+                    "Error: ground truth label in zeros and ones dataset is neither 0 or 1."
+                )
 
 
 if __name__ == "__main__":
