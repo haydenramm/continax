@@ -101,6 +101,11 @@ class TestMNISTPipeline(unittest.TestCase):
                 self.assertGreaterEqual(jnp.min(imgs), 0.0)
                 self.assertLessEqual(jnp.round(jnp.max(imgs), 6), 1.0)
 
+    def test_split_class_labels(self):
+        zeros_and_ones = SPLIT_MNIST[0].targets
+        twos_and_threes = SPLIT_MNIST[1].targets
+        raise NotImplementedError
+
 
 if __name__ == "__main__":
     unittest.main()

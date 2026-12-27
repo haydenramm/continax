@@ -1,10 +1,28 @@
 site_name: CONTINAX
+site_description: Documentation for the CONTINAX software library.
+site_author: Hayden Ramm
+
+repo_url: https://github.com/hayden-ramm/CONTINAX
+repo_name: hayden-ramm/CONTINAX
+edit_uri: ""
+
+strict: true # suppress warnings during build
 
 theme:
-  name: material
+  name: readthedocs
 
 nav:
   - Home: index.md
+  - API Reference:
+    - Overview: api/Overview.md
+    - Models: api/models.md
+
+
+markdown_extensions:
+    - pymdownx.arithmatex:  # Render LaTeX via MathJax
+        generic: true
+    - pymdownx.superfences  # Seems to enable syntax highlighting when used with the Material theme.
+    - pymdownx.details  # Allowing hidden expandable regions denoted by ???
 
 plugins:
   - search
