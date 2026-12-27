@@ -13,6 +13,23 @@ from continax.benchmarks import numpy_collate
 
 
 class VCL(Algorithm):
+    """Implementation of the Variational Continual Learning algorithm as per Nguyen et al. 2017.
+
+    Attributes:
+        algorithm_name (str):   The name of VCL for display purposes.
+        model (eqx.Module):     Jax PyTree representing the model to be trained by the algorithm.
+        dataloader_dict (dict): Dictionary of dataloaders, keyed by an integer index denoting each task.
+        opt (callable):         Instance of an optax optimizer function used to update the model parameters.
+        stats (dict):           Dictionary of loss and accuracy statistics for each task at each epoch.
+        cfg (eqx.Module):       Configuration object for the VCL algorithm.
+        mus (callable):         Pytree of means for each parameter in the network.
+        simgas (callable):      Pytree of standard deviations for each parameter in the network.
+        rhos (callable):        Parameter for calculating the sigmas using a softplus. During optimization, we cannot constrain the parameter-to-be-optimized
+                                to the nonnegative half of the real line, which is of course necessary for variances / standard deviations. Rho we allow to
+                                freely vary between positive and negative values.
+        coreset (DataLoader):   Coreset of examples from previous tasks.
+    """
+
     algorithm_name: str = "VCL"
     mus: callable
     sigmas: callable

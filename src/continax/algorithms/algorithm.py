@@ -13,10 +13,10 @@ class Algorithm(ABC):
     a dictionary of dataloader objects, a model, and an optimizer at initialization.
 
     Attributes:
-        model (eqx.Module):     Jax PyTree representing the model to be trained by the algorithm.
         algorithm_name (str):   String identifier for current algorithm.
+        model (eqx.Module):     Jax PyTree representing the model to be trained by the algorithm.
         dataloader_dict (dict): Dictionary of dataloaders, keyed by an integer index denoting each task.
-        opt (callable):         Instance of an optax optimizer object used to update the model parameters.
+        opt (callable):         Instance of an optax optimizer function used to update the model parameters.
         stats (dict):           Dictionary of loss and accuracy statistics for each task at each epoch.
     """
 
