@@ -1,28 +1,63 @@
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+from torch.utils.data import DataLoader
 
 from continax.algorithms import Algorithm
 
 
 class EWC(Algorithm):
+    """Implementation of the Elastic Weight Consolidation (EWC) algorithm as per Kirkpatrick et al. (2017).
+
+    Attributes:
+        algorithm_name (str):   String identifier for current algorithm.
+        model (eqx.Module):     Jax PyTree representing the model to be trained by the algorithm.
+        dataloader_dict (dict): Dictionary of dataloaders, keyed by an integer index denoting each task.
+        opt (callable):         Instance of an optax optimizer function used to update the model parameters.
+        stats (dict):           Dictionary of loss and accuracy statistics for each task at each epoch.
+        old_models (list):      List of previous model pytrees, kept in order to calculate the EWC penalty.
+        lam (float):            Hyperparameter which scales the EWC penalty.
+    """
+
     algorithm_name: str = "EWC"
 
     def __init__(
         self,
         model: eqx.Module,
         dataloader_dict: dict,
-        optimizer,
+        optimizer: callable,
         *,
         lam: float,
-    ):
+    ) -> None:
+        """Initialization function for the EWC algorithm class.
+
+        Args:
+            model (eqx.Module):     Jax PyTree representing the model to be trained by the algorithm.
+            dataloader_dict (dict): Dictionary of dataloaders, keyed by an integer index denoting each task.
+            optimizer (callable):   Instance of an optax optimizer function used to update the model parameters.
+            lam (float):            Hyperparameter which scales the EWC penalty.
+        """
         super().__init__(model, dataloader_dict, optimizer)
         self.lam = lam
         self.old_models = []
 
     @staticmethod
     @eqx.filter_jit
-    def ewc_penalty(model, old_model, fisher_diag, lam):
+    def ewc_penalty(
+        model: eqx.Module, old_model: eqx.Module, fisher_diag: eqx.Module, lam: float
+    ) -> float:
+        """Calculates a single EWC term by calculating the squared L2 norm of the different between two model vectors.
+
+        Args:
+            model (eqx.Module):       Model PyTree for the current iteration of the model which we are optimizing.
+            old_model (eqx.Module):   Model PyTree for the model at a previous training stage (i.e. after the conclusion)
+                                      of training on a previous task.
+            fisher_diag (eqx.Module): Diagonal approximation to the Fisher Information Matrix.
+            lam (float):              Hyperparameter which scales the EWC penalty.
+
+        Returns:
+            penalty (float):          EWC penalty of the loss function for the two models.
+        """
 
         model_params, _ = eqx.partition(model, eqx.is_array)
         old_model_params, _ = eqx.partition(old_model, eqx.is_array)
@@ -34,17 +69,57 @@ class EWC(Algorithm):
         )
         return 0.5 * lam * sum(jax.tree.leaves(penalty))
 
-    def train_single_task(self, idx, loader, epochs):
+    def train_single_task(self, idx: int, loader: DataLoader, epochs: int) -> None:
+        """Performs optimization over a single task, using the (training) dataloader from that task.
+
+        Args:
+            idx (int):           Integer index used as a key (identifier) for the current task.
+            loader (DataLoader): DataLoader object containing training examples for the current task.
+            epochs (int):        Number of epochs for which we will perfom optimization on the task.
+        """
 
         @staticmethod
         @eqx.filter_jit
-        def calculate_fisher_diag(model, X, y):
+        def calculate_fisher_diag(
+            model: eqx.Module, X: jax.Array, y: jax.Array
+        ) -> eqx.Module:
+            """Computes the diagonal approximation to the Fisher Information Matrix. Note that this is NOT
+            the quote-unquote 'empirical Fisher' sometimes seen in literature (here, the ground truth labels
+            are used).
+
+            Args:
+                model (eqx.Module):       Model PyTree of the model for whom we are computing the diagonal
+                                          approximation to the Fisher Information Matrix.
+                X (jax.Array):            Training samples used to calculated the diagnonal FIM.
+                y (jax.Array):            One-hot encoded ground truth labels for the selected
+                                          training examples.
+
+            Returns:
+                fisher_diag (eqx.Module): Diagonal approximation to FIM, using squared gradients.
+            """
             g, _ = eqx.filter_grad(self.ce_loss, has_aux=True)(model, X, y)
             fisher_diag = jax.tree.map(lambda g: g * g, g)
             return fisher_diag
 
         @eqx.filter_jit
-        def step_without_ewc(model, state, imgs, labels):
+        def step_without_ewc(
+            model: eqx.Module, state: tuple, imgs: jax.Array, labels: jax.Array
+        ) -> tuple[eqx.Module, tuple, float, float]:
+            """Optimization step without EWC calculation (i.e. for gradient descent on the first task).
+
+            Args:
+                model (eqx.Module): Model PyTree of the model which we are optimizing in this
+                                    gradient descent step.
+                state (tuple):      Tuple (named tuple) internal state object for Optax optimizers.
+                imgs (jax.Array):   Training examples used to compute gradient descent step.
+                labels (jax.Array): Ground truth training labels for selected examples.
+
+            Returns
+                model (eqx.Module): Model PyTree immediately after optimization step.
+                state (tuple):      Tuple (named tuple) internal state object for Optax optimizers.
+                ce_loss (float):    Cross-entropy loss for the batch, as a single floating point value.
+                acc (float):        Classification accuracy across the batch as a fraction between 0 and 1.
+            """
             (ce_loss, acc), ce_g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
             )(model, imgs, labels)
@@ -53,7 +128,29 @@ class EWC(Algorithm):
             return eqx.apply_updates(model, updates), state, ce_loss, acc
 
         @eqx.filter_jit
-        def step_with_ewc(model, old_models: list, state, imgs, labels, lam):
+        def step_with_ewc(
+            model: eqx.Module,
+            old_models: list,
+            state: tuple,
+            imgs: jax.Array,
+            labels: jax.Array,
+            lam: float,
+        ) -> tuple[eqx.Module, tuple, float, float]:
+            """Optimization step with EWC calculation (i.e. for gradient descent on tasks other than the first).
+
+            Args:
+                model (eqx.Module): Model PyTree of the model which we are optimizing in this
+                                    gradient descent step.
+                state (tuple):      Tuple (named tuple) internal state object for Optax optimizers.
+                imgs (jax.Array):   Training examples used to compute gradient descent step.
+                labels (jax.Array): Ground truth training labels for selected examples.
+
+            Returns
+                model (eqx.Module): Model PyTree immediately after optimization step.
+                state (tuple):      Tuple (named tuple) internal state object for Optax optimizers.
+                ce_loss (float):    Cross-entropy loss for the batch, as a single floating point value.
+                acc (float):        Classification accuracy across the batch as a fraction between 0 and 1.
+            """
 
             # First calculate ce loss and ce gradients
             (ce_loss, acc), ce_g = eqx.filter_value_and_grad(
