@@ -15,3 +15,5 @@ notebooks/test_*
 
 # Mac artefacts
 .DS_Store
+
+site/
