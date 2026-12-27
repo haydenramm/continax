@@ -84,8 +84,8 @@ class TestDenseNet(unittest.TestCase):
 class TestVit(unittest.TestCase):
     def setUp(self):
         cfg = ViTCfg(
-            patch_size=4,
-            no_patches=14**2 // 4,
+            patch_size=2,
+            no_patches=7**2,
             no_heads=1,
             no_layers=1,
             embedding_dim=128,
