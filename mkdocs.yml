@@ -16,6 +16,7 @@ nav:
   - API Reference:
     - Overview: api/Overview.md
     - Models: api/models.md
+    - Algorithms: api/algorithms.md
 
 
 markdown_extensions:

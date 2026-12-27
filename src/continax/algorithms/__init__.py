@@ -4,6 +4,7 @@ from .gem import GEM
 from .joint import Joint
 from .lwf import LWF, LWFConfig
 from .naive_finetune import NaiveFinetune
+from .variational_algorithm import VariationalAlgorithm
 from .vcl import VCL
 from .vogn import VOGN, VOGNCfg
 
@@ -18,4 +19,5 @@ __all__ = [
     "LWFConfig",
     "NaiveFinetune",
     "VOGNCfg",
+    "VariationalAlgorithm",
 ]
