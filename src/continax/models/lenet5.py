@@ -92,7 +92,7 @@ class LeNet5(eqx.Module):
                 "Error: must specify image size, image channels, and number of classes."
             )
 
-    def __call__(self, x: jax.Array) -> jax.Array:
+    def __call__(self, x: jax.Array, state=None) -> jax.Array:
         for layer in self.layers:
             x = layer(x)
         return x

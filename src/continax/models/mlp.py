@@ -69,7 +69,7 @@ class MLP(eqx.Module):
 
         return layers
 
-    def __call__(self, x: jax.Array) -> jax.Array:
+    def __call__(self, x: jax.Array, state=None) -> jax.Array:
         """
         Forward pass for the network. Note: returns the logits,
         not the probabilities.
