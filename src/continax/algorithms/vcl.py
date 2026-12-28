@@ -15,6 +15,10 @@ from continax.benchmarks.timing import timer
 class VCLCfg(eqx.Module):
     """**NOT IMPLEMENTED**: Configuration class for VCL hyperparameters."""
 
+    mc_sample_no: int = 5
+    coreset_fraction: float = 0.1
+    coreset_number: None | int = None
+
 
 class VCL(VariationalAlgorithm):
     """Implementation of the Variational Continual Learning algorithm as per Nguyen et al. 2017.
@@ -45,7 +49,7 @@ class VCL(VariationalAlgorithm):
         dataloader_dict: dict,
         optimizer: callable,
         *,
-        cfg,
+        cfg: VCLCfg | None = None,
     ) -> None:
         super().__init__(model, dataloader_dict, optimizer)
 
@@ -96,9 +100,9 @@ class VCL(VariationalAlgorithm):
         full_dataset = dataloader.dataset
 
         fraction = (
-            self.coreset_fraction
-            if self.coreset_fraction is not None
-            else self.coreset_number / len(full_dataset)
+            self.cfg.coreset_fraction
+            if self.cfg.coreset_fraction is not None
+            else self.cfg.coreset_number / len(full_dataset)
         )
 
         if not 0 < fraction < 1:
@@ -190,7 +194,7 @@ class VCL(VariationalAlgorithm):
                     model_pytree=model,
                     mus_cached=self.mus_cached,
                     rhos_cached=self.rhos_cached,
-                    mc_sample_no=self.mc_sample_no,
+                    mc_sample_no=self.cfg.mc_sample_no,
                     ce_loss=self.ce_loss,
                     X=imgs,
                     y=y,
@@ -295,7 +299,7 @@ class VCL(VariationalAlgorithm):
                 model_pytree=self.model,
                 mus_cached=self.mus_cached,
                 rhos_cached=self.rhos_cached,
-                mc_sample_no=self.mc_sample_no,
+                mc_sample_no=self.cfg.mc_sample_no,
                 ce_loss=self.ce_loss,
                 X=X,
                 y=y,

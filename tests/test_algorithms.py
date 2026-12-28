@@ -73,8 +73,6 @@ class TestVCL(unittest.TestCase):
             self.model,
             DATALOADER_DICT,
             OPT,
-            mc_sample_no=5,
-            coreset_number=10,
         )
         (model_mus, model_sigmas) = vcl.run_continual_learning_loop(1)
         self.assertIsInstance(model_mus, LeNet5)
