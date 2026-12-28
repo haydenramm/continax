@@ -115,6 +115,6 @@ class GEM(Algorithm):
             current_losses.append(epoch_acc)
 
             if epoch % 10 == 0 or epoch == 1:
-                print(f"epoch {epoch} --- loss: {epoch_loss:.4f}, acc: {epoch_acc}")
+                print(f"epoch {epoch} --- loss: {epoch_loss:.4f}, acc: {epoch_acc:.4f}")
 
         return current_accs, current_losses
