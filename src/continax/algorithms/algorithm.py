@@ -27,7 +27,12 @@ class Algorithm(ABC):
     algorithm_name: str
 
     def __init__(
-        self, model: eqx.Module, dataloader_dict: dict[DataLoader], optimizer: callable
+        self,
+        model: eqx.Module,
+        dataloader_dict: dict[DataLoader],
+        optimizer: callable,
+        *,
+        model_state: tuple | None = None,
     ) -> None:
         """Initialization function for the Algorithm base class.
 
@@ -36,9 +41,12 @@ class Algorithm(ABC):
             dataloader_dict (dict): A dictionary of dataloaders, with integer keys indexing the task number, and value objects
                                     being instances of the dataloader class.
             optimizer (callable):   Optimizer object from the optax library, e.g. optax.adam.
+            model_state (tuple):    State object for maintaining track of the internal state of a model. Relevant if the
+                                    model contains stateful layers.
         """
         super().__init__()
         self.model = model
+        self.model_state = model_state
         self.dataloader_dict = dataloader_dict
         self.opt = optimizer
 
@@ -65,7 +73,7 @@ class Algorithm(ABC):
         # Iterate over batches in dataloader.s
         for imgs, labels in loader:
             y = self.one_hot(labels)
-            logits = jax.jit(jax.vmap(self.model))(imgs)
+            logits = jax.jit(jax.vmap(self.model))(imgs, self.model_state)
 
             acc += jax.jit(jnp.mean)(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
 
@@ -108,19 +116,26 @@ class Algorithm(ABC):
 
     @staticmethod
     @eqx.filter_jit
-    def ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array) -> tuple[float, float]:
+    def ce_loss(
+        model: eqx.Module,
+        X: jax.Array,
+        y: jax.Array,
+        *,
+        model_state: tuple | None = None,
+    ) -> tuple[float, float]:
         """Cross-entropy loss function.
 
         Args:
-            model (eqx.Module): Model on which we are performing optimization.
-            X (jax.Array):      Samples from the training set.
-            y (jax.Array):      One-hot encoded ground truth labels for the samples from the dataset.
+            model (eqx.Module):  Model on which we are performing optimization.
+            X (jax.Array):       Samples from the training set.
+            y (jax.Array):       One-hot encoded ground truth labels for the samples from the dataset.
+            model_state (tuple): Internal model state object for stateful layers in Equinox.
 
         Returns:
             loss (float):       Loss on the samples.
             acc (float):        Classification accuracy across the samples.
         """
-        logits = jax.vmap(model)(X)
+        logits = jax.vmap(model)(X, model_state)
         acc = jnp.mean(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
         return jnp.mean(optax.softmax_cross_entropy(logits, y)), acc
 
