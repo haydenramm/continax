@@ -11,8 +11,8 @@ from continax.algorithms import VariationalAlgorithm
 from continax.benchmarks import numpy_collate
 
 
-class VCLCfg:
-    pass
+class VCLCfg(eqx.Module):
+    """**NOT IMPLEMENTED**: Configuration class for VCL hyperparameters."""
 
 
 class VCL(VariationalAlgorithm):
