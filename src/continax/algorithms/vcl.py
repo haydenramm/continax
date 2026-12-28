@@ -45,9 +45,7 @@ class VCL(VariationalAlgorithm):
         dataloader_dict: dict,
         optimizer: callable,
         *,
-        mc_sample_no: int,
-        coreset_number: int | None = None,
-        coreset_fraction: float | None = None,
+        cfg,
     ) -> None:
         super().__init__(model, dataloader_dict, optimizer)
 
