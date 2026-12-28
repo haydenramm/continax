@@ -2,7 +2,7 @@ site_name: CONTINAX
 site_description: Documentation for the CONTINAX software library.
 site_author: Hayden Ramm
 
-repo_url: https://github.com/hayden-ramm/CONTINAX
+repo_url: https://github.com/haydenramm/CONTINAX
 repo_name: hayden-ramm/CONTINAX
 edit_uri: ""
 
