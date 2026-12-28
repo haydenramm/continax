@@ -1,16 +1,52 @@
 import equinox as eqx
 import jax.numpy as jnp
+from torch.utils.data import DataLoader
 
 from continax.algorithms import Algorithm
 
 
 class NaiveFinetune(Algorithm):
+    """Naive finetuning algorithm, wherein subsequent tasks are learned via optimization without any form of mitigation. This,
+    along with the Joint algorithm implementation, is meant to serve as a baseline for algorithms to be compared against.
+
+    Attributes:
+        algorithm_name (str):   String identifier for current algorithm.
+        model (eqx.Module):     Jax PyTree representing the model to be trained by the algorithm.
+        dataloader_dict (dict): Dictionary of dataloaders, keyed by an integer index denoting each task.
+        opt (callable):         Instance of an optax optimizer function used to update the model parameters.
+        stats (dict):           Dictionary of loss and accuracy statistics for each task at each epoch.
+    """
+
     algorithm_name: str = "NaiveFinetune"
 
-    def __init__(self, model, dataloader_dict, optimizer):
+    def __init__(
+        self, model: eqx.Module, dataloader_dict: dict, optimizer: callable
+    ) -> None:
+        """Initialization function for the Naive Finetune algorithm. Identical to the initialization
+        function for the Algorithm base class.
+
+        Args:
+            model (eqx.Module):     A deep learning model pytree to be optimized across multiple tasks.
+            dataloader_dict (dict): A dictionary of dataloaders, with integer keys indexing the task number, and value objects
+                                    being instances of the dataloader class.
+            optimizer (callable):   Optimizer object from the optax library, e.g. optax.adam.
+        """
         super().__init__(model, dataloader_dict, optimizer)
 
-    def train_single_task(self, idx, loader, epochs):
+    def train_single_task(
+        self, idx: int, loader: DataLoader, epochs: int
+    ) -> tuple[list, list]:
+        """Performs validation on a single task's dataloader object. Used to check performance on a certain task
+        when training on another one.
+
+        Args:
+            loader (DataLoader):   Dataloader object for the task on which we perform validation. This can be a previously
+                                   observed task, or a future task on which we haven't yet trained.
+
+        Returns:
+            current_accs (list):   Task accuracies at each epoch as a fraction between 0.0 and 1.0 on the previous task.
+            current_losses (list): Gross mean batch loss at each epoch on the current task.
+        """
 
         @eqx.filter_jit
         def step_ce(model, state, imgs, labels):
