@@ -13,7 +13,15 @@ from continax.benchmarks.timing import timer
 
 
 class VCLCfg(eqx.Module):
-    """**NOT IMPLEMENTED**: Configuration class for VCL hyperparameters."""
+    """Configuration class for VCL hyperparameters.
+
+    Attributes:
+        mc_sample_no (int):       The number of weight samples we will take when computing the cross-entropy loss.
+        coreset_fraction (float): The fraction of each new task dataloader we will apppend to the coreset. Used
+                                  if the coreset_number attributeg is set to None.
+        coreset_number (int):     The absolute number of training examples from each new task dataloader which we will
+                                  append to the coreset. Used if the coreset_fraction attribute is set to None.
+    """
 
     mc_sample_no: int = 5
     coreset_fraction: float = 0.1
