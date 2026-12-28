@@ -1,4 +1,5 @@
 import equinox as eqx
+import jax
 import jax.numpy as jnp
 from torch.utils.data import DataLoader
 
@@ -40,8 +41,11 @@ class NaiveFinetune(Algorithm):
         when training on another one.
 
         Args:
+            idx (int):
             loader (DataLoader):   Dataloader object for the task on which we perform validation. This can be a previously
                                    observed task, or a future task on which we haven't yet trained.
+            epochs (int):          Number of epochs (complete passes through all batches in the dataset) performed for optimization
+                                   on a single task.
 
         Returns:
             current_accs (list):   Task accuracies at each epoch as a fraction between 0.0 and 1.0 on the previous task.
@@ -49,7 +53,23 @@ class NaiveFinetune(Algorithm):
         """
 
         @eqx.filter_jit
-        def step_ce(model, state, imgs, labels):
+        def step_ce(
+            model: eqx.Module, state: tuple, imgs: jax.Array, labels: jax.Array
+        ) -> tuple[eqx.Module, tuple, float, float]:
+            """Optimization step for CE loss.
+
+            Args:
+                model (eqx.Module):         PyTree of model to be optimized.
+                state (tuple):              Tuple / named tuple state object which tracsk the internal state of the optimizmation processs
+                imgs (jax.Array):           Arrays from the batch of training data used for the optimization step.
+                labels (jax.Array):         Ground truth labels for data in the batch.
+
+            Returns:
+                updated_model (eqx.Module): Updated model PyTree after a single optimization step.
+                state (tuple):              Updated named tuple tracking the internal state of the optimizer.
+                batch_loss (float):         Gross loss across the batch as a floating point value.
+                acc (float):                Accuracy as a fraction between 0.0 and 1.0.
+            """
             (batch_loss, acc), g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
             )(model, imgs, labels)

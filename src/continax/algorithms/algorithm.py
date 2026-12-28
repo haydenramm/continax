@@ -124,8 +124,16 @@ class Algorithm(ABC):
 
     @abstractmethod
     def train_single_task(self, idx: int, loader: DataLoader, epochs: int) -> None:
-        """Abstract method instance for single-task training, which must be specified for algorithms
-        individually."""
+        """Performs validation on a single task's dataloader object. Used to check performance on a certain task
+        when training on another one.
+
+        Args:
+            idx (int):
+            loader (DataLoader):   Dataloader object for the task on which we perform validation. This can be a previously
+                                   observed task, or a future task on which we haven't yet trained.
+            epochs (int):          Number of epochs (complete passes through all batches in the dataset) performed for optimization
+                                   on a single task.
+        """
 
     def visualize_performance(self) -> None:
         """Method for visualizing the performance of the algorithm on each task for each epoch after
@@ -150,6 +158,12 @@ class Algorithm(ABC):
         fig.tight_layout()
 
     def save_model(self, path: str | os.PathLike) -> None:
+        """Method for saving the leaves of the model as a binary.
+
+        Args:
+            path (str | os.Pathlike): Path at which we want to save the model. This is the
+                                      full path (including the model name) for the binary file.
+        """
         eqx.tree_serialise_leaves(path_or_file=path, pytree=self.model)
 
     def run_continual_learning_loop(self, epochs: int | list) -> eqx.Module:
