@@ -18,8 +18,8 @@ class VariationalAlgorithm(Algorithm):
         dataloader_dict (dict): Dictionary of dataloaders, keyed by an integer index denoting each task.
         opt (callable):         Instance of an optax optimizer function used to update the model parameters.
         stats (dict):           Dictionary of loss and accuracy statistics for each task at each epoch.
-        mus (eqx.Module)
-        sigmas (eqx.Module)
+        mus (eqx.Module):       Mean-field-Gaussian estimates for the mean of each parameter's univarate Gaussian.
+        sigmas (eqx.Module):    Mean-field-Gaussian estimates for the standard deviation of each parameter's univarate Gaussian.
     """
 
     algorithm_name: str
@@ -28,7 +28,18 @@ class VariationalAlgorithm(Algorithm):
 
     @staticmethod
     @eqx.filter_jit
-    def ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array):
+    def ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array) -> float:
+        """Cross-entropy loss function. Unlike the implementation in the base algorithm class, this does not
+        give an accuracy calculation.
+
+        Args:
+            model (eqx.Module): Model on which we are performing optimization.
+            X (jax.Array):      Samples from the training set.
+            y (jax.Array):      One-hot encoded ground truth labels for the samples from the dataset.
+
+        Returns:
+            loss (float):       Loss on the samples.
+        """
         logits = jax.vmap(model, in_axes=0)(X)
         return jnp.mean(optax.softmax_cross_entropy(logits, y))
 

@@ -4,16 +4,19 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
-import optax
 from jax import lax
 from torch.utils.data import ConcatDataset, DataLoader, random_split
 
-from continax.algorithms import Algorithm
+from continax.algorithms import VariationalAlgorithm
 from continax.benchmarks import numpy_collate
 from continax.benchmarks.timing import timer
 
 
-class VCL(Algorithm):
+class VCLCfg(eqx.Module):
+    """**NOT IMPLEMENTED**: Configuration class for VCL hyperparameters."""
+
+
+class VCL(VariationalAlgorithm):
     """Implementation of the Variational Continual Learning algorithm as per Nguyen et al. 2017.
 
     Attributes:
@@ -218,13 +221,6 @@ class VCL(Algorithm):
                     model=model, loader=self.dataloader_dict[j], key=key
                 )
                 self.stats[j]["losses"].append(loss_j)
-
-    @staticmethod
-    @eqx.filter_jit
-    def ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array):
-        """Cross-entropy loss without accuracy calculation."""
-        logits = jax.vmap(model, in_axes=0)(X)
-        return jnp.mean(optax.softmax_cross_entropy(logits, y))
 
     @staticmethod
     @eqx.filter_jit
