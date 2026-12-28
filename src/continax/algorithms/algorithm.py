@@ -1,3 +1,4 @@
+import os
 from abc import ABC, abstractmethod
 
 import equinox as eqx
@@ -7,16 +8,18 @@ import matplotlib.pyplot as plt
 import optax
 from torch.utils.data import DataLoader
 
+from continax.benchmarks.timing import timer
+
 
 class Algorithm(ABC):
     """Algorithm abstract base class. All continual learning algorithms are children of this class, and accept
     a dictionary of dataloader objects, a model, and an optimizer at initialization.
 
     Attributes:
-        model (eqx.Module):     Jax PyTree representing the model to be trained by the algorithm.
         algorithm_name (str):   String identifier for current algorithm.
+        model (eqx.Module):     Jax PyTree representing the model to be trained by the algorithm.
         dataloader_dict (dict): Dictionary of dataloaders, keyed by an integer index denoting each task.
-        opt (callable):         Instance of an optax optimizer object used to update the model parameters.
+        opt (callable):         Instance of an optax optimizer function used to update the model parameters.
         stats (dict):           Dictionary of loss and accuracy statistics for each task at each epoch.
     """
 
@@ -73,7 +76,7 @@ class Algorithm(ABC):
         loss = loss / len(loader)
         return (acc, loss)
 
-    def validate_other_tasks(self, idx: int):
+    def validate_other_tasks(self, idx: int) -> None:
         """Loop for performing validation on all tasks except the current task. This includes both
         future and previous tasks.
 
@@ -105,16 +108,38 @@ class Algorithm(ABC):
 
     @staticmethod
     @eqx.filter_jit
-    def ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array):
+    def ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array) -> tuple[float, float]:
+        """Cross-entropy loss function.
+
+        Args:
+            model (eqx.Module): Model on which we are performing optimization.
+            X (jax.Array):      Samples from the training set.
+            y (jax.Array):      One-hot encoded ground truth labels for the samples from the dataset.
+
+        Returns:
+            loss (float):       Loss on the samples.
+            acc (float):        Classification accuracy across the samples.
+        """
         logits = jax.vmap(model)(X)
         acc = jnp.mean(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
         return jnp.mean(optax.softmax_cross_entropy(logits, y)), acc
 
     @abstractmethod
-    def train_single_task(self, idx: int, loader: DataLoader, epochs: int):
-        pass
+    def train_single_task(self, idx: int, loader: DataLoader, epochs: int) -> None:
+        """Performs validation on a single task's dataloader object. Used to check performance on a certain task
+        when training on another one.
 
-    def visualize_performance(self):
+        Args:
+            idx (int):
+            loader (DataLoader):   Dataloader object for the task on which we perform validation. This can be a previously
+                                   observed task, or a future task on which we haven't yet trained.
+            epochs (int):          Number of epochs (complete passes through all batches in the dataset) performed for optimization
+                                   on a single task.
+        """
+
+    def visualize_performance(self) -> None:
+        """Method for visualizing the performance of the algorithm on each task for each epoch after
+        optimization has concluded."""
 
         fig, axs = plt.subplots(figsize=(16, 9), ncols=1, nrows=1)
         fig.suptitle(f"{self.algorithm_name} CL")
@@ -127,16 +152,34 @@ class Algorithm(ABC):
 
         # Plot task boundaries as vertical dashed lines
         for j in range(self.epochs):
-            axs.vlines(x=(j + 1) * self.epochs[0], linestyles="--", color="r")
+            offset = sum(self.epochs[:j])
+            axs.vlines(x=offset + self.epochs[j], linestyles="--", color="r")
 
         axs.legend()
         axs.set_xlabel("Number of epochs")
         fig.tight_layout()
 
-    def save_model(self, path):
+    def save_model(self, path: str | os.PathLike) -> None:
+        """Method for saving the leaves of the model as a binary.
+
+        Args:
+            path (str | os.Pathlike): Path at which we want to save the model. This is the
+                                      full path (including the model name) for the binary file.
+        """
         eqx.tree_serialise_leaves(path_or_file=path, pytree=self.model)
 
+    @timer
     def run_continual_learning_loop(self, epochs: int | list) -> eqx.Module:
+        """Public method for running optimization of model across all tasks.
+
+        Args:
+            epochs (int):       Either an integer specifying the number of epochs for training on each
+                                task, or a list, with one entry per task, where each entry tells us how long
+                                to train on each task.
+
+        Returns:
+            model (eqx.Module): The model PyTree, after optimization across all tasks has been performed.
+        """
 
         no_tasks = len(self.dataloader_dict)
         if isinstance(epochs, int):

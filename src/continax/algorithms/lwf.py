@@ -7,6 +7,8 @@ import jax.random as jr
 import optax
 from torch.utils.data import DataLoader
 
+from continax.benchmarks.timing import timer
+
 from .algorithm import Algorithm
 
 
@@ -19,17 +21,38 @@ class LWFConfig(eqx.Module):
 
 
 class LWF(Algorithm):
+    """Implementation of the Learning Without Forgetting (LwF) algorithm, as per Li & Hoem (2017).
+
+    Attributes:
+        algorithm_name (str):       String identifier for current algorithm.
+        model (eqx.Module):         Jax PyTree representing the model to be trained by the algorithm.
+        dataloader_dict (dict):     Dictionary of dataloaders, keyed by an integer index denoting each task.
+        opt (callable):             Instance of an optax optimizer function used to update the model parameters.
+        stats (dict):               Dictionary of loss and accuracy statistics for each task at each epoch.
+        cfg (dict):                 Dictionary of hyperparameter configuration information for LwF.
+        shared_model_params (list): List of Equinox module instances representing the shared model parameter layers.
+    """
+
     algorithm_name: str = "LwF"
 
     def __init__(
         self,
-        model,
-        dataloader_dict,
-        optimizer,
+        model: eqx.Module,
+        dataloader_dict: dict,
+        optimizer: callable,
         *,
         shared_params_key: jax.Array | None = None,
         cfg: LWFConfig | dict,
-    ):
+    ) -> None:
+        """Initialization function for the Learning Without Forgetting Algorithm.
+
+        Args:
+            model (eqx.Module):            Jax PyTree representing the model to be trained by the algorithm.
+            dataloader_dict (dict):        Dictionary of dataloaders, keyed by an integer index denoting each task.
+            optimizer (callable):          Instance of an optax optimizer function used to update the model parameters.
+            shared_params_key (jax.Array): PRNG key for generating shared parameter modules for LwF.
+            cfg (dict):                    Dictionary of hyperparameters for the LWF algorithm.
+        """
         super().__init__(model, dataloader_dict, optimizer)
 
         no_tasks = len(dataloader_dict)
@@ -39,6 +62,7 @@ class LWF(Algorithm):
         else:
             self.cfg = replace(LWFConfig(), **cfg.__dict__)
 
+        # Initilize random shared model parameter modules.
         if shared_params_key is None:
             shared_params_key = jr.key(0)
         keys = jr.split(shared_params_key, no_tasks)
@@ -55,19 +79,40 @@ class LWF(Algorithm):
     @staticmethod
     @eqx.filter_jit
     def ce_loss_with_temperature(
-        model: eqx.Module, X: jax.Array, y: jax.Array, temperature
-    ):
+        model: eqx.Module, X: jax.Array, y: jax.Array, temperature: float
+    ) -> float:
+        """Cross-entropy loss calculation with temperature hyperparameter. This is recommended by the
+        original authors when calculating predictions on the current task by old parameters.
+
+        Args:
+            model (eqx.Module): Model PyTree for model on whose predictions we want to calculate CE loss.
+            X (jax.Array):      Data examples which we will use to calculate the CE loss.
+            y (jax.Array):      Ground truth labels for the examples used to calculate the CE loss.
+
+        Returns:
+            ce_loss (float):    Loss on the batch as a floating point value.
+        """
+
         logits = jax.vmap(model)(X) / temperature
         acc = jnp.mean(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
         return jnp.mean(optax.softmax_cross_entropy(logits, y)), acc
 
     @staticmethod
-    def r2_penalty(model_pytree):
+    def r2_penalty(model_pytree: eqx.Module) -> float:
+        """Calculates regularization penalty for the model parameters. This is the sum of the squared values
+        of all model parameters.
+
+        Args:
+            model_pytree (eqx.Module): Model PyTree used to calculate the L2 regularization penalty.
+
+        Returns:
+            penalty (float):           L2 regularization penalty.
+        """
         model_params = eqx.filter(model_pytree, eqx.is_array)
         flat_params, _ = jax.flatten_util.ravel_pytree(model_params)
         return sum(flat_params)
 
-    def validate_single_task(self, idx, loader: DataLoader):
+    def validate_single_task(self, idx: int, loader: DataLoader):
         acc = 0.0
         loss = 0.0
         model = self.model
@@ -229,6 +274,7 @@ class LWF(Algorithm):
 
         return current_accs, current_losses
 
+    @timer
     def run_continual_learning_loop(self, epochs: int | list) -> eqx.Module:
 
         no_tasks = len(self.dataloader_dict)

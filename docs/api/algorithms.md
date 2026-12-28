@@ -1,0 +1,10 @@
+::: continax.algorithms.Algorithm
+::: continax.algorithms.EWC
+::: continax.algorithms.Joint
+::: continax.algorithms.LWF
+::: continax.algorithms.NaiveFinetune
+::: continax.algorithms.VariationalAlgorithm
+::: continax.algorithms.VCL
+::: continax.algorithms.VCLCfg
+::: continax.algorithms.VOGN
+::: continax.algorithms.VOGNCfg

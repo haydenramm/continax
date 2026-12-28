@@ -1,15 +1,17 @@
 import equinox as eqx
+import jax
 import jax.numpy as jnp
 from torch.utils.data import ConcatDataset, DataLoader
 
 from continax.algorithms import Algorithm
+from continax.benchmarks.timing import timer
 from continax.benchmarks.vision import numpy_collate
 
 
 class Joint(Algorithm):
     algorithm_name: str = "Joint"
 
-    def __init__(self, model, dataloader_dict, optimizer):
+    def __init__(self, model: eqx.Module, dataloader_dict: dict, optimizer: callable):
         super().__init__(model, dataloader_dict, optimizer)
         self.combined_stats = {"accs": [], "losses": []}
         self.combined_loader = self._combine_loaders(dataloader_dict)
@@ -35,10 +37,10 @@ class Joint(Algorithm):
             self.stats[j]["accs"].append(acc_j)
             self.stats[j]["losses"].append(loss_j)
 
-    def train_single_task(self, epochs):
+    def train_single_task(self, epochs: int):
 
         @eqx.filter_jit
-        def step_ce(model, state, imgs, y):
+        def step_ce(model: eqx.Module, state: tuple, imgs: jax.Array, y: jax.Array):
             (batch_loss, acc), g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
             )(model, imgs, y)
@@ -74,6 +76,7 @@ class Joint(Algorithm):
 
         return current_accs, current_losses
 
+    @timer
     def run_continual_learning_loop(self, epochs: int | list) -> eqx.Module:
 
         no_tasks = len(self.dataloader_dict)

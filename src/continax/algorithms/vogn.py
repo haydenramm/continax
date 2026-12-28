@@ -1,17 +1,36 @@
 import time
-from dataclasses import replace
 
 import equinox as eqx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
-import optax
 from jax import lax
 
-from continax.algorithms import Algorithm
+from continax.algorithms import VariationalAlgorithm
+from continax.benchmarks.timing import timer
 
 
 class VOGNCfg(eqx.Module):
+    """Configuration class for storing hyperparameter settings for the VOGN algorithm.
+
+    Attributes:
+        alpha (float): Learning rate (step size) for gradient descent step. This is analogous to the
+                       role of the learning rate in vanilla deep learning algorithms (e.g. SDG).
+        beta1 (float): Momentum parameter for updates to the non-bias-corrected mean parameter during
+                       gradient descent.
+        beta2 (float): Momentum parameter for updates to the variance parameters during gradient descent.
+        mc_sample_no (int): Number of stochastic samples taken of the gradients (and hence squared gradients) during
+                            gradient descent steps.
+        gamma (float): "External damping factor" hyperparameter. Effectively serves to reduce the size of the steps during
+                        gradient descent.
+        tau_init (float): "Tempering parameter" implemented by the original authors, which is warmed up from 0 to 1 during
+                          gradient descent. This is justified empirically by the authors when trying to recover behaviour
+                          of the ADAM algorithm.
+        tau_final (float):
+        delta (float):
+        alpha_schedule (list):
+    """
+
     alpha: float = 1e-3
     beta1: float = 0.9
     beta2: float = 0.999
@@ -23,14 +42,29 @@ class VOGNCfg(eqx.Module):
     alpha_schedule: list[int] | None = None
 
 
-class VOGN(Algorithm):
+class VOGN(VariationalAlgorithm):
+    """Implementation of the Variational Online Gauss Newton (VOGN) algorithm, as described in Osawa et al. (2019) and Khan et al. (2018).
+
+    **IMPORTANT**: VOGN is a gradient descent algorithm. Any optax optimizer instance passed to the VOGN algorithm class will not be used
+    during gradient descent.
+
+    Attributes:
+        algorithm_name (str):   String identifier for current algorithm.
+        model (eqx.Module):     Jax PyTree representing the model to be trained by the algorithm.
+        dataloader_dict (dict): Dictionary of dataloaders, keyed by an integer index denoting each task.
+        opt (callable):         Instance of an optax optimizer function used to update the model parameters.
+        stats (dict):           Dictionary of loss and accuracy statistics for each task at each epoch.
+        mus (eqx.Module):       Mean-field-Gaussian estimates for the mean of each parameter's univarate Gaussian.
+        sigmas (eqx.Module):    Mean-field-Gaussian estimates for the standard deviation of each parameter's univarate Gaussian.
+    """
+
     algorithm_name: str = "VOGN"
 
     def __init__(
         self,
-        model,
-        dataloader_dict,
-        optimizer,
+        model: eqx.Module,
+        dataloader_dict: dict,
+        optimizer: callable,
         *,
         vogn_cfg: dict | VOGNCfg | None = None,
     ):
@@ -40,7 +74,7 @@ class VOGN(Algorithm):
         if vogn_cfg is None:
             self.cfg = VOGNCfg()
         else:
-            self.cfg = replace(VOGNCfg(), **vogn_cfg.__dict__)
+            self.cfg = vogn_cfg
 
         if self.cfg is None:
             raise TypeError("CFG is none")
@@ -59,14 +93,14 @@ class VOGN(Algorithm):
 
     @staticmethod
     @eqx.filter_jit
-    def ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array):
-        logits = jax.vmap(model, in_axes=0)(X)
-        return jnp.mean(optax.softmax_cross_entropy(logits, y))
-
-    @staticmethod
-    @eqx.filter_jit
     def get_gradients(
-        mus_and_sigmas, model_pytree, mc_sample_no, ce_loss: callable, X, y, key
+        mus_and_sigmas: tuple,
+        model_pytree: eqx.Module,
+        mc_sample_no: int,
+        ce_loss: callable,
+        X: jax.Array,
+        y: jax.Array,
+        key: jax.Array,
     ):
 
         (mus, sigmas) = mus_and_sigmas
@@ -186,6 +220,7 @@ class VOGN(Algorithm):
 
         return current_losses
 
+    @timer
     def run_continual_learning_loop(self, epochs):
         no_tasks = len(self.dataloader_dict)
 

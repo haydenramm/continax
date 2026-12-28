@@ -4,27 +4,51 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
-import optax
 from jax import lax
 from torch.utils.data import ConcatDataset, DataLoader, random_split
 
-from continax.algorithms import Algorithm
+from continax.algorithms import VariationalAlgorithm
 from continax.benchmarks import numpy_collate
+from continax.benchmarks.timing import timer
 
 
-class VCLCfg:
-    mc_sample_no: int = 10
-    coreset_fraction: float | None = None
-    coreset_number: int | None = None
+class VCLCfg(eqx.Module):
+    """**NOT IMPLEMENTED**: Configuration class for VCL hyperparameters."""
 
 
-class VCL(Algorithm):
+class VCL(VariationalAlgorithm):
+    """Implementation of the Variational Continual Learning algorithm as per Nguyen et al. 2017.
+
+    Attributes:
+        algorithm_name (str):   The name of VCL for display purposes.
+        model (eqx.Module):     Jax PyTree representing the model to be trained by the algorithm.
+        dataloader_dict (dict): Dictionary of dataloaders, keyed by an integer index denoting each task.
+        opt (callable):         Instance of an optax optimizer function used to update the model parameters.
+        stats (dict):           Dictionary of loss and accuracy statistics for each task at each epoch.
+        cfg (eqx.Module):       Configuration object for the VCL algorithm.
+        mus (callable):         Pytree of means for each parameter in the network.
+        simgas (callable):      Pytree of standard deviations for each parameter in the network.
+        rhos (callable):        Parameter for calculating the sigmas using a softplus. During optimization, we cannot constrain the parameter-to-be-optimized
+                                to the nonnegative half of the real line, which is of course necessary for variances / standard deviations. Rho we allow to
+                                freely vary between positive and negative values.
+        coreset (DataLoader):   Coreset of examples from previous tasks.
+    """
+
     algorithm_name: str = "VCL"
     mus: callable
     sigmas: callable
     rhos: callable
 
-    def __init__(self, model, dataloader_dict, optimizer, cfg=None):
+    def __init__(
+        self,
+        model: eqx.Module,
+        dataloader_dict: dict,
+        optimizer: callable,
+        *,
+        mc_sample_no: int,
+        coreset_number: int | None = None,
+        coreset_fraction: float | None = None,
+    ) -> None:
         super().__init__(model, dataloader_dict, optimizer)
 
         if cfg is None:
@@ -49,8 +73,8 @@ class VCL(Algorithm):
 
         self.coreset = None
 
-    def _update_parameter_cache(self):
-        """At the end of each task, update the cache to store the present values of mu, sigma"""
+    def _update_parameter_cache(self) -> None:
+        """At the end of each task, updates the cache to store the present values of mu, sigma before beginning training on next task."""
         self.mus_cached = self.mus
         self.rhos_cached = self.rhos
 
@@ -62,9 +86,15 @@ class VCL(Algorithm):
         D_t -> C' + D_t \ C' = C' + D_t_minus_coreset
         where C' will be added to the VCL coreset, and D_t_prime will be used to train on the task.
 
-        @param dataloader: Dataloader containing all training data for a new task.
+        Args:
+            dataloader (DataLoader): Dataloader containing all training data for a new task.
+
+        Returns:
+            d_t_minus_coreset (DataLoader): Dataloader for current task without examples that have gone into the coreset.
+            coreset_addition (DataLoader):  Dataloader filled with examples from current task that will go into the coreset.
         """
 
+        # Get full dataset object from dataloader.
         full_dataset = dataloader.dataset
 
         fraction = (
@@ -78,6 +108,7 @@ class VCL(Algorithm):
                 f"Error: fraction must be value between 0 and 1, got {fraction}"
             )
 
+        # Split current task dataloader into two parts: the segement to be added to the coreset, and the segment for training.
         d_t_minus_coreset_dataset, coreset_addition_dataset = random_split(
             dataset=full_dataset,
             lengths=[1 - fraction, fraction],
@@ -91,9 +122,14 @@ class VCL(Algorithm):
         """Combines two dataloaders into a single dataloader, which is so groundbreaking I can't even say.
         Takes the d_t_minus loader from the current task and coreset elements from previous tasks.
 
-        @param d_t_minus_coreset: Dataloader containing some data from the latest task, minus
-                                  whatever data was added to the coreset.
-        @param batch_size:        Size of the batch for this new dataloader.
+        Args:
+            d_t_minus_coreset (DataLoader):   Dataloader containing some data from the latest task, minus
+                                              whatever data was added to the coreset.
+            batch_size (int):                 Size of the batch for this new dataloader.
+
+        Returns:
+            concatenated_loader (DataLoader): Combination of coreset before the current task and the partitioned
+                                              examples from the current task that we selected for the coreset.
         """
 
         if self.coreset is None:
@@ -114,8 +150,9 @@ class VCL(Algorithm):
     def _update_coreset(self, addition: DataLoader) -> None:
         """Updates the VCL coreset containing examples from previous datasets.
 
-        @param addition: Dataloader object containing additional data from new task
-                         to be added to the coreset.
+        Args:
+            addition (DataLoader): Dataloader object containing additional data from new task
+                                   to be added to the coreset.
         """
 
         if self.coreset is not None:
@@ -125,9 +162,26 @@ class VCL(Algorithm):
             )
 
         else:
+            # In cases where we have not yet performed optimization on any task.
             self.coreset = addition
 
-    def validate_single_task(self, model, loader: DataLoader, key):
+    def validate_single_task(
+        self, model: eqx.Module, loader: DataLoader, key: jax.Array
+    ) -> None:
+        """Performs validation on a single task's dataloader object. Used to check performance on a certain task
+        when training on another one.
+
+        Args:
+            model (eqx.Module):  Model pytree. For VCL, we need access to the model directly as we need to perform
+                                 parameter sampling.
+            loader (DataLoader): Dataloader object for the task on which we perform validation. This can be a previously
+                                 observed task, or a future task on which we haven't yet trained.
+            key (jax.Array):     PRNG key for sampling weights from the distribution.
+
+        Returns:
+            loss (float):        Gross mean batch loss loss on the previous task as a float.
+        """
+
         loss = 0.0
         for imgs, labels in loader:
             y = self.one_hot(labels)
@@ -149,7 +203,17 @@ class VCL(Algorithm):
         loss = loss / len(loader)
         return loss
 
-    def validate_other_tasks(self, model, idx: int, key):
+    def validate_other_tasks(self, model: eqx.Module, idx: int, key: jax.Array) -> None:
+        """Loop for performing validation on all tasks except the current task. This includes both
+        future and previous tasks. We need access to the model
+
+        Args:
+            model (eqx.Module):  Model pytree. For VCL, we need access to the model directly as we need to perform
+                                 parameter sampling.
+            idx (int):           Index of the current task, which we will exclude from the validation loop.
+            key (jax.Array):     PRNG key for sampling weights from the distribution.
+        """
+
         # VALIDATE ON OLD TASK
         for j in range(len(self.dataloader_dict)):
             if j != idx:
@@ -160,22 +224,16 @@ class VCL(Algorithm):
 
     @staticmethod
     @eqx.filter_jit
-    def ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array):
-        logits = jax.vmap(model, in_axes=0)(X)
-        return jnp.mean(optax.softmax_cross_entropy(logits, y))
-
-    @staticmethod
-    @eqx.filter_jit
     def total_loss(
-        mus_and_rhos,
-        model_pytree,
-        mus_cached,
-        rhos_cached,
-        mc_sample_no,
-        ce_loss,
-        X,
-        y,
-        key,
+        mus_and_rhos: tuple,
+        model_pytree: eqx.Module,
+        mus_cached: eqx.Module,
+        rhos_cached: eqx.Module,
+        mc_sample_no: int,
+        ce_loss: callable,
+        X: jax.Array,
+        y: jax.Array,
+        key: jax.Array,
     ):
         (mus, rhos) = mus_and_rhos
 
@@ -274,6 +332,7 @@ class VCL(Algorithm):
             current_losses.append(epoch_loss)
         return current_losses
 
+    @timer
     def run_continual_learning_loop(self, epochs):
 
         no_tasks = len(self.dataloader_dict)
