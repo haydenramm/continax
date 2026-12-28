@@ -9,6 +9,20 @@ from .algorithm import Algorithm
 
 
 class VariationalAlgorithm(Algorithm):
+    """Derivative of the Algorithm class for variational methods. In this case, we need to create two copies
+    of the underlying model: a PyTree for the means (mus), and a PyTree for the standard deviations (sigmas).
+
+    Attributes:
+        algorithm_name (str):   String identifier for current algorithm.
+        model (eqx.Module):     Jax PyTree representing the model to be trained by the algorithm.
+        dataloader_dict (dict): Dictionary of dataloaders, keyed by an integer index denoting each task.
+        opt (callable):         Instance of an optax optimizer function used to update the model parameters.
+        stats (dict):           Dictionary of loss and accuracy statistics for each task at each epoch.
+        mus (eqx.Module)
+        sigmas (eqx.Module)
+    """
+
+    algorithm_name: str
     mus: eqx.Module
     sigmas: eqx.Module
 

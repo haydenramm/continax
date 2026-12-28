@@ -9,7 +9,7 @@ edit_uri: ""
 strict: true # suppress warnings during build
 
 theme:
-  name: readthedocs
+  name: material
 
 nav:
   - Home: index.md
@@ -22,8 +22,8 @@ nav:
 markdown_extensions:
     - pymdownx.arithmatex:  # Render LaTeX via MathJax
         generic: true
-    - pymdownx.superfences  # Seems to enable syntax highlighting when used with the Material theme.
-    - pymdownx.details  # Allowing hidden expandable regions denoted by ???
+    - pymdownx.superfences 
+    - pymdownx.details 
 
 plugins:
   - search
@@ -34,3 +34,4 @@ plugins:
             docstring_style: google
             members_order: source
             show_source: false
+            show_root_heading: true
