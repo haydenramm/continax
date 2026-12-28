@@ -3,4 +3,6 @@
 ::: continax.algorithms.LWF
 ::: continax.algorithms.VariationalAlgorithm
 ::: continax.algorithms.VCL
+::: continax.algorithms.VCLCfg
 ::: continax.algorithms.VOGN
+::: continax.algorithms.VOGNCfg
