@@ -7,6 +7,8 @@ import jax.random as jr
 import optax
 from torch.utils.data import DataLoader
 
+from continax.benchmarks.timing import timer
+
 from .algorithm import Algorithm
 
 
@@ -272,6 +274,7 @@ class LWF(Algorithm):
 
         return current_accs, current_losses
 
+    @timer
     def run_continual_learning_loop(self, epochs: int | list) -> eqx.Module:
 
         no_tasks = len(self.dataloader_dict)

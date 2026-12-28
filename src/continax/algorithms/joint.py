@@ -3,6 +3,7 @@ import jax.numpy as jnp
 from torch.utils.data import ConcatDataset, DataLoader
 
 from continax.algorithms import Algorithm
+from continax.benchmarks.timing import timer
 from continax.benchmarks.vision import numpy_collate
 
 
@@ -74,6 +75,7 @@ class Joint(Algorithm):
 
         return current_accs, current_losses
 
+    @timer
     def run_continual_learning_loop(self, epochs: int | list) -> eqx.Module:
 
         no_tasks = len(self.dataloader_dict)

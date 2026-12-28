@@ -10,6 +10,7 @@ from torch.utils.data import ConcatDataset, DataLoader, random_split
 
 from continax.algorithms import Algorithm
 from continax.benchmarks import numpy_collate
+from continax.benchmarks.timing import timer
 
 
 class VCL(Algorithm):
@@ -335,6 +336,7 @@ class VCL(Algorithm):
             current_losses.append(epoch_loss)
         return current_losses
 
+    @timer
     def run_continual_learning_loop(self, epochs):
 
         no_tasks = len(self.dataloader_dict)

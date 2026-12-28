@@ -8,6 +8,7 @@ import optax
 from jax import lax
 
 from continax.algorithms import Algorithm
+from continax.benchmarks.timing import timer
 
 
 class VOGNCfg:
@@ -185,6 +186,7 @@ class VOGN(Algorithm):
 
         return current_losses
 
+    @timer
     def run_continual_learning_loop(self, epochs):
         no_tasks = len(self.dataloader_dict)
 

@@ -8,6 +8,8 @@ import matplotlib.pyplot as plt
 import optax
 from torch.utils.data import DataLoader
 
+from continax.benchmarks.timing import timer
+
 
 class Algorithm(ABC):
     """Algorithm abstract base class. All continual learning algorithms are children of this class, and accept
@@ -152,6 +154,7 @@ class Algorithm(ABC):
     def save_model(self, path: str | os.PathLike) -> None:
         eqx.tree_serialise_leaves(path_or_file=path, pytree=self.model)
 
+    @timer
     def run_continual_learning_loop(self, epochs: int | list) -> eqx.Module:
         """Public method for running optimization of model across all tasks.
 
