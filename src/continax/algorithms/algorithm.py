@@ -73,9 +73,10 @@ class Algorithm(ABC):
         # Iterate over batches in dataloader.s
         for imgs, labels in loader:
             y = self.one_hot(labels)
-            logits = jax.jit(
+            logits, state = jax.jit(
                 jax.vmap(self.model, in_axes=(0, None), axis_name="batch")
             )(imgs, self.model_state)
+            self.model_state = state
 
             acc += jax.jit(jnp.mean)(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
 
