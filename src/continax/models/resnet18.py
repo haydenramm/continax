@@ -20,7 +20,6 @@ class ResNetCfg(eqx.Module):
     img_size: int = eqx.field(default=28, static=True)
     in_channels: int = eqx.field(default=1, static=True)
     activation: callable = eqx.field(default=jax.nn.relu, static=True)
-    no_classes: int = 10
     layer_sizes: tuple = (64, 64, 128, 256, 512, 10)
 
 
@@ -60,11 +59,6 @@ class ResBlock(eqx.nn.StatefulLayer):
             self.cfg = replace(ResBlockCfg(), **cfg.__dict__)
         else:
             self.cfg = ResBlockCfg()
-
-        if not self.cfg.no_classes != self.cfg.layer_sizes[-1]:
-            raise ValueError(
-                "Error: number of classes must be equal to final layer size."
-            )
 
         self._check_cfg()
         self.layers = self._build_network(key)
@@ -173,8 +167,6 @@ class ResNet18(eqx.Module):
             raise ValueError("Must specify an image size.")
         if self.cfg.in_channels is None:
             raise ValueError("Must specify a number of input channels for the network.")
-        if self.cfg.no_classes is None:
-            raise ValueError("Must specify a number of classes over which to classify.")
 
     def _build_network(self, key):
 
@@ -193,7 +185,7 @@ class ResNet18(eqx.Module):
         )
 
         # CONV2
-        maxpool2 = eqx.nn.MaxPool2d(kernel_size=3, stride=1)
+        maxpool2 = eqx.nn.MaxPool2d(kernel_size=3, stride=2)
         blocks2_cfg = replace(
             ResBlockCfg(),
             kernel_size=3,

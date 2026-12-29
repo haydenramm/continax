@@ -325,7 +325,7 @@ class VCL(VariationalAlgorithm):
             print(f"Epoch {epoch}")
             for imgs, labels in loader:
                 key = int(time.time_ns() - round(time.time_ns()))
-                y = jax.nn.one_hot(labels, self.model.cfg.no_classes)
+                y = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
                 (self.mus, self.rhos), state, batch_loss = step(
                     self.mus, self.rhos, state, imgs, y, key
                 )

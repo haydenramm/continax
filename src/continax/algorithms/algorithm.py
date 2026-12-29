@@ -115,7 +115,7 @@ class Algorithm(ABC):
         Returns:
             out (jax.Array): Ground truth labels as one-hot encoded vectors.
         """
-        return jax.nn.one_hot(labels, self.model.cfg.no_classes)
+        return jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
 
     @staticmethod
     @eqx.filter_jit

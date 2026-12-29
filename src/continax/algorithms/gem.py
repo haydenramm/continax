@@ -57,7 +57,7 @@ class GEM(Algorithm):
             for m_loader in memory_loaders:
                 imgs, labels = next(iter(m_loader))
                 # One batch per memory set
-                y = jax.nn.one_hot(labels, self.model.cfg.no_classes)
+                y = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
                 grads, _ = eqx.filter_grad(self.ce_loss, has_aux=True)(
                     self.model, imgs, y
                 )
@@ -107,7 +107,7 @@ class GEM(Algorithm):
             epoch_acc = 0.0
 
             for imgs, labels in loader:
-                y = jax.nn.one_hot(labels, self.model.cfg.no_classes)
+                y = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
 
                 self.model, state, batch_loss, acc = step(self.model, state, imgs, y)
 
