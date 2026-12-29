@@ -20,8 +20,8 @@ class ResNetCfg(eqx.Module):
     img_size: int = eqx.field(default=28, static=True)
     in_channels: int = eqx.field(default=1, static=True)
     activation: callable = eqx.field(default=jax.nn.relu, static=True)
-    no_classes: int = eqx.field(default=10, static=True)
-    layer_sizes: tuple = eqx.field(default=(512, 10), static=True)
+    no_classes: int = 10
+    layer_sizes: tuple = (64, 64, 128, 256, 512, 10)
 
 
 class ResBlockCfg(eqx.Module):
@@ -50,9 +50,7 @@ class ResBlock(eqx.nn.StatefulLayer):
 
     logger = logging.getLogger(__name__)
 
-    def __init__(
-        self, key: jax.Array | None = None, cfg: ResBlockCfg | dict | None = None
-    ):
+    def __init__(self, key: jax.Array | None = None, cfg: ResBlockCfg | None = None):
         """Initialization function for the res block."""
 
         if key is None:
@@ -62,6 +60,11 @@ class ResBlock(eqx.nn.StatefulLayer):
             self.cfg = replace(ResBlockCfg(), **cfg.__dict__)
         else:
             self.cfg = ResBlockCfg()
+
+        if not self.cfg.no_classes != self.cfg.layer_sizes[-1]:
+            raise ValueError(
+                "Error: number of classes must be equal to final layer size."
+            )
 
         self._check_cfg()
         self.layers = self._build_network(key)
@@ -181,36 +184,47 @@ class ResNet18(eqx.Module):
         conv1 = eqx.nn.Conv2d(
             key=keys[0],
             in_channels=self.cfg.in_channels,
-            out_channels=64,
+            out_channels=self.cfg.layer_sizes[0],
             stride=2,
             kernel_size=7,
         )
-        bn1 = eqx.nn.BatchNorm(input_size=64, axis_name="batch", mode="batch")
+        bn1 = eqx.nn.BatchNorm(
+            input_size=self.cfg.layer_sizes[0], axis_name="batch", mode="batch"
+        )
 
         # CONV2
         maxpool2 = eqx.nn.MaxPool2d(kernel_size=3, stride=1)
         blocks2_cfg = replace(
-            ResBlockCfg(), kernel_size=3, in_channels=64, out_channels=64
+            ResBlockCfg(),
+            kernel_size=3,
+            in_channels=self.cfg.layer_sizes[0],
+            out_channels=self.cfg.layer_sizes[1],
         )
         layer2 = self._get_res_blocks(key=keys[1], cfg=blocks2_cfg, first_stride=1)
         bn2 = eqx.nn.BatchNorm(
-            64, axis_name="batch", mode="batch"
+            self.cfg.layer_sizes[1], axis_name="batch", mode="batch"
         )  # should probably move into layer
 
         # CONV3
-        blocks3_config = ResBlockCfg(in_channels=64, out_channels=128)
+        blocks3_config = ResBlockCfg(
+            in_channels=self.cfg.layer_sizes[1], out_channels=self.cfg.layer_sizes[2]
+        )
         layer3 = self._get_res_blocks(key=keys[2], cfg=blocks3_config)
-        bn3 = eqx.nn.BatchNorm(128, axis_name="batch", mode="batch")
+        bn3 = eqx.nn.BatchNorm(self.cfg.layer_sizes[2], axis_name="batch", mode="batch")
 
         # CONV4
-        blocks4_config = ResBlockCfg(in_channels=128, out_channels=256)
+        blocks4_config = ResBlockCfg(
+            in_channels=self.cfg.layer_sizes[2], out_channels=self.cfg.layer_sizes[3]
+        )
         layer4 = self._get_res_blocks(key=keys[3], cfg=blocks4_config)
-        bn4 = eqx.nn.BatchNorm(256, axis_name="batch", mode="batch")
+        bn4 = eqx.nn.BatchNorm(self.cfg.layer_sizes[3], axis_name="batch", mode="batch")
 
         # CONV5
-        blocks5_config = ResBlockCfg(in_channels=256, out_channels=512)
+        blocks5_config = ResBlockCfg(
+            in_channels=self.cfg.layer_sizes[3], out_channels=self.cfg.layer_sizes[4]
+        )
         layer5 = self._get_res_blocks(key=keys[4], cfg=blocks5_config)
-        bn5 = eqx.nn.BatchNorm(512, axis_name="batch", mode="batch")
+        bn5 = eqx.nn.BatchNorm(self.cfg.layer_sizes[4], axis_name="batch", mode="batch")
 
         # Global Average Pool- Flattens every feature map channel into a
         # 1x1 matrix (number)
@@ -218,8 +232,8 @@ class ResNet18(eqx.Module):
 
         # FC layer must map 512 -> class no.
         fc = eqx.nn.Linear(
-            512,
-            self.cfg.no_classes,
+            self.cfg.layer_sizes[4],
+            self.cfg.layer_sizes[5],
             key=keys[6],
         )
 

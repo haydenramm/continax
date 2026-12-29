@@ -98,7 +98,7 @@ class TestVit(unittest.TestCase):
 
 class TestResNet18(unittest.TestCase):
     def setUp(self):
-        cfg = ResNetCfg()
+        cfg = ResNetCfg(img_size=14, layer_sizes=(16, 16, 32, 64, 128, 10))
         self.model, self.model_state = eqx.nn.make_with_state(ResNet18)(
             key=jr.key(0), cfg=cfg
         )
