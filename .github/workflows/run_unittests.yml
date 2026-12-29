@@ -1,9 +1,8 @@
 name: run_unittests
 on: 
   push:
-    branches:
-      - master
-      - main
+    branches: [master]
+  pull_request: [master]
 
 jobs:
   deploy:

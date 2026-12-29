@@ -2,10 +2,8 @@ name: Linter
 
 on:
   push:
-    branches:
-      - master
-      - main
-  pull_request:
+    branches: [master]
+  pull_request: [master]
 
 permissions:
   contents: read
