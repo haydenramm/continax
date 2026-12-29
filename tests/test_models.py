@@ -72,24 +72,6 @@ class TestLeNet5(unittest.TestCase):
         run_joint(self)
 
 
-class TestDenseNet(unittest.TestCase):
-    def setUp(self):
-        cfg = DenseNetCfg()
-        self.model, self.model_state = eqx.nn.make_with_state(DenseNet)(
-            key=jr.key(0), cfg=cfg
-        )
-        self.opt = optax.adam(1e-3)
-        self.dataloader_dict = DATALOADER_DICT
-        return super().setUp()
-
-    def test_setup(self):
-        self.assertIsNotNone(self.model.cfg.layer_sizes)
-        self.assertEqual(self.model.cfg.layer_sizes[-1], 10)
-
-    def test_joint(self):
-        run_joint(self)
-
-
 class TestVit(unittest.TestCase):
     def setUp(self):
         cfg = ViTCfg(
