@@ -29,7 +29,12 @@ DATALOADER_DICT = SplitMNIST(
 
 
 def run_joint(testcase):
-    joint = Joint(testcase.model, testcase.dataloader_dict, testcase.opt)
+    joint = Joint(
+        testcase.model,
+        testcase.dataloader_dict,
+        testcase.opt,
+        model_state=testcase.model_state,
+    )
     joint.run_continual_learning_loop(epochs=1)
 
 
@@ -39,6 +44,7 @@ class TestMLP(unittest.TestCase):
         self.model = MLP(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
+        self.model_state = None
         return super().setUp()
 
     def test_setup(self):
@@ -55,6 +61,7 @@ class TestLeNet5(unittest.TestCase):
         self.model = LeNet5(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
+        self.model_state = None
         return super().setUp()
 
     def test_setup(self):
@@ -68,7 +75,9 @@ class TestLeNet5(unittest.TestCase):
 class TestDenseNet(unittest.TestCase):
     def setUp(self):
         cfg = DenseNetCfg()
-        self.model = DenseNet(key=jr.key(0), cfg=cfg)
+        self.model, self.model_state = eqx.nn.make_with_state(DenseNet)(
+            key=jr.key(0), cfg=cfg
+        )
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
         return super().setUp()
@@ -94,6 +103,7 @@ class TestVit(unittest.TestCase):
         self.model = VisionTransformer(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
+        self.model_state = None
         return super().setUp()
 
     def test_setup(self):
@@ -107,7 +117,7 @@ class TestVit(unittest.TestCase):
 class TestResNet18(unittest.TestCase):
     def setUp(self):
         cfg = ResNetCfg()
-        self.model, self.state = eqx.nn.make_with_state(ResNet18)(
+        self.model, self.model_state = eqx.nn.make_with_state(ResNet18)(
             key=jr.key(0), cfg=cfg
         )
         self.opt = optax.adam(1e-3)

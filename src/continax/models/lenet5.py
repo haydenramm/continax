@@ -95,7 +95,7 @@ class LeNet5(eqx.Module):
     def __call__(self, x: jax.Array, state=None) -> jax.Array:
         for layer in self.layers:
             x = layer(x)
-        return x
+        return x, state
 
     def _convolution_width_change(self, wi: int, kernel_size: int, stride: int) -> int:
 

@@ -78,4 +78,4 @@ class MLP(eqx.Module):
         """
         for layer in self.layers:
             x = layer(x)
-        return x
+        return x, state

@@ -130,7 +130,9 @@ class ResBlock(eqx.nn.StatefulLayer):
                 "Error: must specify a number of output channels for ResBlock"
             )
 
-    def __call__(self, x: jax.Array, state, key=None) -> tuple[jax.Array, eqx.nn.State]:
+    def __call__(
+        self, x: jax.Array, state: tuple, key=None
+    ) -> tuple[jax.Array, eqx.nn.State]:
         out = x
         for layer in self.layers[:-2]:
             if isinstance(layer, eqx.nn.StatefulLayer):
