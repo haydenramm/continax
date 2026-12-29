@@ -241,6 +241,7 @@ class VisionTransformer(eqx.Module):
     def __call__(
         self,
         x: jax.Array,
+        state=None,
         dropout_key=None,
     ) -> jax.Array:
         if dropout_key is None:
@@ -268,4 +269,4 @@ class VisionTransformer(eqx.Module):
         x = x[0]  # Select the CLS token.
         x = self.mlp(x)
 
-        return x
+        return x, state
