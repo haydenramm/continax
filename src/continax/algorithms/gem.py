@@ -11,8 +11,16 @@ from continax.algorithms import Algorithm
 class GEM(Algorithm):
     algorithm_name: str = "GEM"
 
-    def __init__(self, model, dataloader_dict, optimizer, *, memoryset_size: int):
-        super().__init__(model, dataloader_dict, optimizer)
+    def __init__(
+        self,
+        model,
+        dataloader_dict,
+        optimizer,
+        *,
+        memoryset_size: int,
+        model_state: tuple | None = None,
+    ):
+        super().__init__(model, dataloader_dict, optimizer, model_state=model_state)
         self.memory_loaders = self._initialize_memory_loaders(
             dataloader_dict, memoryset_size, k_val=0
         )

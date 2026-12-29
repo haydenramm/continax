@@ -28,6 +28,7 @@ class EWC(Algorithm):
         optimizer: callable,
         *,
         lam: float,
+        model_state: tuple | None = None,
     ) -> None:
         """Initialization function for the EWC algorithm class.
 
@@ -37,7 +38,7 @@ class EWC(Algorithm):
             optimizer (callable):   Instance of an optax optimizer function used to update the model parameters.
             lam (float):            Hyperparameter which scales the EWC penalty.
         """
-        super().__init__(model, dataloader_dict, optimizer)
+        super().__init__(model, dataloader_dict, optimizer, model_state=model_state)
         self.lam = lam
         self.old_models = []
 

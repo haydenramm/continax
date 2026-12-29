@@ -21,7 +21,12 @@ class NaiveFinetune(Algorithm):
     algorithm_name: str = "NaiveFinetune"
 
     def __init__(
-        self, model: eqx.Module, dataloader_dict: dict, optimizer: callable
+        self,
+        model: eqx.Module,
+        dataloader_dict: dict,
+        optimizer: callable,
+        *,
+        model_state: tuple | None = None,
     ) -> None:
         """Initialization function for the Naive Finetune algorithm. Identical to the initialization
         function for the Algorithm base class.
@@ -32,7 +37,7 @@ class NaiveFinetune(Algorithm):
                                     being instances of the dataloader class.
             optimizer (callable):   Optimizer object from the optax library, e.g. optax.adam.
         """
-        super().__init__(model, dataloader_dict, optimizer)
+        super().__init__(model, dataloader_dict, optimizer, model_state=model_state)
 
     def train_single_task(
         self, idx: int, loader: DataLoader, epochs: int

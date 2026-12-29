@@ -73,7 +73,9 @@ class Algorithm(ABC):
         # Iterate over batches in dataloader.s
         for imgs, labels in loader:
             y = self.one_hot(labels)
-            logits = jax.jit(jax.vmap(self.model))(imgs, self.model_state)
+            logits = jax.jit(
+                jax.vmap(self.model, in_axes=(0, None), axis_name="batch")
+            )(imgs, self.model_state)
 
             acc += jax.jit(jnp.mean)(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
 
@@ -120,7 +122,6 @@ class Algorithm(ABC):
         model: eqx.Module,
         X: jax.Array,
         y: jax.Array,
-        *,
         model_state: tuple | None = None,
     ) -> tuple[float, float]:
         """Cross-entropy loss function.
@@ -135,9 +136,11 @@ class Algorithm(ABC):
             loss (float):       Loss on the samples.
             acc (float):        Classification accuracy across the samples.
         """
-        logits = jax.vmap(model)(X, model_state)
+        logits, new_model_state = jax.vmap(model, in_axes=(0, None), axis_name="batch")(
+            X, model_state
+        )
         acc = jnp.mean(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
-        return jnp.mean(optax.softmax_cross_entropy(logits, y)), acc
+        return jnp.mean(optax.softmax_cross_entropy(logits, y)), (acc, new_model_state)
 
     @abstractmethod
     def train_single_task(self, idx: int, loader: DataLoader, epochs: int) -> None:

@@ -43,6 +43,7 @@ class LWF(Algorithm):
         *,
         shared_params_key: jax.Array | None = None,
         cfg: LWFConfig | dict,
+        model_state: tuple | None = None,
     ) -> None:
         """Initialization function for the Learning Without Forgetting Algorithm.
 
@@ -53,7 +54,7 @@ class LWF(Algorithm):
             shared_params_key (jax.Array): PRNG key for generating shared parameter modules for LwF.
             cfg (dict):                    Dictionary of hyperparameters for the LWF algorithm.
         """
-        super().__init__(model, dataloader_dict, optimizer)
+        super().__init__(model, dataloader_dict, optimizer, model_state=model_state)
 
         no_tasks = len(dataloader_dict)
 

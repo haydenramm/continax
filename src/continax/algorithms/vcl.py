@@ -58,8 +58,9 @@ class VCL(VariationalAlgorithm):
         optimizer: callable,
         *,
         cfg: VCLCfg | None = None,
+        model_state: tuple | None = None,
     ) -> None:
-        super().__init__(model, dataloader_dict, optimizer)
+        super().__init__(model, dataloader_dict, optimizer, model_state=model_state)
 
         if cfg is None:
             self.cfg = VCLCfg()

@@ -67,9 +67,10 @@ class VOGN(VariationalAlgorithm):
         optimizer: callable,
         *,
         vogn_cfg: dict | VOGNCfg | None = None,
+        model_state: tuple | None = None,
     ):
 
-        super().__init__(model, dataloader_dict, optimizer)
+        super().__init__(model, dataloader_dict, optimizer, model_state=model_state)
 
         if vogn_cfg is None:
             self.cfg = VOGNCfg()

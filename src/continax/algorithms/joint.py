@@ -11,8 +11,15 @@ from continax.benchmarks.vision import numpy_collate
 class Joint(Algorithm):
     algorithm_name: str = "Joint"
 
-    def __init__(self, model: eqx.Module, dataloader_dict: dict, optimizer: callable):
-        super().__init__(model, dataloader_dict, optimizer)
+    def __init__(
+        self,
+        model: eqx.Module,
+        dataloader_dict: dict,
+        optimizer: callable,
+        *,
+        model_state: tuple | None = None,
+    ):
+        super().__init__(model, dataloader_dict, optimizer, model_state=model_state)
         self.combined_stats = {"accs": [], "losses": []}
         self.combined_loader = self._combine_loaders(dataloader_dict)
 
@@ -41,11 +48,17 @@ class Joint(Algorithm):
 
         @eqx.filter_jit
         def step_ce(model: eqx.Module, state: tuple, imgs: jax.Array, y: jax.Array):
-            (batch_loss, acc), g = eqx.filter_value_and_grad(
+            (batch_loss, (acc, new_model_state)), g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
-            )(model, imgs, y)
+            )(model, imgs, y, self.model_state)
             updates, state = self.opt.update(g, state)
-            return eqx.apply_updates(model, updates), state, batch_loss, acc
+            return (
+                eqx.apply_updates(model, updates),
+                state,
+                new_model_state,
+                batch_loss,
+                acc,
+            )
 
         current_accs = []
         current_losses = []
@@ -60,7 +73,9 @@ class Joint(Algorithm):
             for imgs, labels in loader:
                 y = self.one_hot(labels)
 
-                self.model, state, batch_loss, acc = step_ce(self.model, state, imgs, y)
+                self.model, state, self.model_state, batch_loss, acc = step_ce(
+                    self.model, state, imgs, y
+                )
 
                 epoch_loss += jnp.mean(batch_loss)
                 epoch_acc += acc
