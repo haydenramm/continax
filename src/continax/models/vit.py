@@ -10,6 +10,22 @@ __all__ = ["ViTCfg", "VisionTransformer"]
 
 
 class ViTCfg(eqx.Module):
+    """Configuration class for the Visual Transformer. Acts as a container
+    for all hyperparameters of the model, with default values for each.
+
+    Attributes:
+        embedding_dim (int): Dimensionality of the vector embedding representations for input tokens.
+        hidden_dim (int):
+        no_heads
+        no_layers
+        dropout_rate
+        patch_size
+        no_patches
+        no_classes
+        input_channels
+        layer_sizes
+    """
+
     embedding_dim: int = eqx.field(default=512, static=True)
     hidden_dim: int = eqx.field(default=256, static=True)
     no_heads: int = eqx.field(default=8, static=True)
@@ -23,6 +39,16 @@ class ViTCfg(eqx.Module):
 
 
 class PatchEmbeddingCfg(eqx.Module):
+    """Configuration class for the Patch Embedding submodule for the Visual Transformer.
+    This is not meant to be interfaced with by the user and simply serves to wrap all attributes
+    of the patch embedding in a neat fashion behind-the-scenes.
+
+    Attributes:
+            input_channels (int): Size of channel dimension for input images (i.e. would be 3 for RGB images).
+            output_shape (int):
+            patch_size (int):
+    """
+
     input_channels: int = eqx.field(default=1, static=True)
     output_shape: int | None = eqx.field(default=None, static=True)
     patch_size: int | None = eqx.field(default=None, static=True)
@@ -36,15 +62,28 @@ class AttentionBlockCfg(eqx.Module):
 
 
 class PatchEmbedding(eqx.Module):
-    linear: eqx.nn.Embedding
+    """Submodule responsible for producing embedding vectors from patches drawn from a raw image.
+    In effect, this is a single linear layer, mapping from a vector of size (patch_size) x (patch_size) x (input_channels)
+    -> (output_shape), where output_shape denotes the dimensionality of the vector embeddings.
+
+    Attributes:
+        linear (eqx.nn.Linear):  Embedding matrix, encoded as an equinox Linear submodule.
+        patch_size (int):        Size of the height (width) of a single patch from the raw image. Note that
+                                 this is not equal to the dimension of the image (e.g. a 2x2 image can be subdivided
+                                 into four patches with patch_size = 1).
+        cfg (PatchEmbeddingCfg): Configuration class for containing hyperparameters of the patch embedding at initialization.
+
+    """
+
+    linear: eqx.nn.Linear
     patch_size: int
     cfg: PatchEmbeddingCfg
 
     def __init__(
         self,
         cfg: dict | PatchEmbeddingCfg,
-        key,
-    ):
+        key: jax.Array,
+    ) -> None:
         if isinstance(cfg, PatchEmbeddingCfg):
             self.cfg = replace(PatchEmbeddingCfg(), **cfg.__dict__)
         elif isinstance(cfg, dict):
@@ -72,7 +111,10 @@ class PatchEmbedding(eqx.Module):
         return x
 
     def _check_cfg(self):
+        """Runs simple verification checks on the configuration of the PatchEmbedding."""
 
+        # Ensure that no attribute is set to None. A bit boneheaded maybe, but will
+        # suffice for now.
         for field in fields(self.cfg):
             if getattr(self.cfg, field.name) is None:
                 raise ValueError(
@@ -81,6 +123,8 @@ class PatchEmbedding(eqx.Module):
 
 
 class AttentionBlock(eqx.Module):
+    """Equinox module implementation of a single attention head."""
+
     layer_norm1: eqx.nn.LayerNorm
     layer_norm2: eqx.nn.LayerNorm
     attention: eqx.nn.MultiheadAttention
@@ -93,8 +137,8 @@ class AttentionBlock(eqx.Module):
     def __init__(
         self,
         cfg: dict | AttentionBlockCfg,
-        key,
-    ):
+        key: jax.Array,
+    ) -> None:
 
         if isinstance(cfg, AttentionBlockCfg):
             self.cfg = replace(AttentionBlockCfg(), **cfg.__dict__)
@@ -130,6 +174,8 @@ class AttentionBlock(eqx.Module):
             dropout_key = jr.key(0)
 
         input_x = jax.vmap(self.layer_norm1)(x)
+
+        # Residual stream structure.
         x = x + self.attention(input_x, input_x, input_x)
 
         input_x = jax.vmap(self.layer_norm2)(x)
@@ -160,6 +206,23 @@ class AttentionBlock(eqx.Module):
 
 
 class VisionTransformer(eqx.Module):
+    """Equinox implementation of the Vision Transformer (ViT), based on the official version on the
+    Equinox site (with modifications as necessary).
+
+    The ViT is standard, and works by subdividing an input image into patches, creating an embedding
+    for those patches, and then passing the vector embeddings for the patches into an attention head + MLP.
+
+    Attributes:
+        patch_embedding (PatchEmbedding): Instance of the custom PatchEmbedding class. This is a submodule
+                                          responsible for
+        positional_embedding
+        cls_token
+        attention_blocks
+        dropout
+        mlp
+        no_layers
+    """
+
     patch_embedding: PatchEmbedding
     positional_embedding: jax.Array
     cls_token: jax.Array
