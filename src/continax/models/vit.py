@@ -17,7 +17,7 @@ class ViTCfg(eqx.Module):
         embedding_dim (int):  Dimensionality of the vector embedding representations for input tokens.
         hidden_dim (int):     Number of neurons in the hidden layer of the MLP for each attention head.
         no_heads (int):       Number of attention heads in each attention block of the transformer..
-        no_layers (int):      Number of attention blocks that are stacked in series.
+        no_blocks (int):      Number of attention blocks that are stacked in series.
         dropout_rate (float): If not None, this is the Bernoulli parameter of the dropout layer in the MLP of the transformer.
         patch_size (int):     The height / width of a single patch (i.e. area of the patch is patch_size ** 2)
         no_patches (int):     Number of patches into which we will segment the image.
@@ -30,7 +30,7 @@ class ViTCfg(eqx.Module):
     embedding_dim: int = eqx.field(default=512, static=True)
     hidden_dim: int = eqx.field(default=256, static=True)
     no_heads: int = eqx.field(default=8, static=True)
-    no_layers: int = eqx.field(default=6, static=True)
+    no_blocks: int = eqx.field(default=6, static=True)
     dropout_rate: float | None = eqx.field(default=None, static=True)
     patch_size: int = eqx.field(default=4, static=True)
     no_patches: int = eqx.field(default=64, static=True)
@@ -242,8 +242,8 @@ class VisionTransformer(eqx.Module):
                                           encapsulate global information about the image (e.g. its class).
         attention_blocks (list):          List of Attention Block objects, stored as a class attribute.
         dropout (eqx.nn.Dropout):         Dropout module.
-        unembedding (eqx.nn.Sequential):          Sin
-        no_layers (int)
+        unembedding (eqx.nn.Sequential):  Unembedding head that changes dimensions of the data from (no_patches x embedding_dim) -> (no_patches x no_classes)
+        no_blocks (int):                  Number of
     """
 
     patch_embedding: PatchEmbedding
@@ -252,7 +252,7 @@ class VisionTransformer(eqx.Module):
     attention_blocks: list[AttentionBlock]
     dropout: eqx.nn.Dropout
     unembedding: eqx.nn.Sequential
-    no_layers: int
+    no_blocks: int
     cfg: ViTCfg
 
     def __init__(
@@ -291,7 +291,7 @@ class VisionTransformer(eqx.Module):
 
         self.cls_token = jr.normal(key3, (1, self.cfg.embedding_dim))
 
-        self.no_layers = self.cfg.no_layers
+        self.no_blocks = self.cfg.no_blocks
 
         block_cfg = AttentionBlockCfg(
             input_shape=self.cfg.embedding_dim,
@@ -304,7 +304,7 @@ class VisionTransformer(eqx.Module):
                 block_cfg,
                 key4,
             )
-            for _ in range(self.no_layers)
+            for _ in range(self.no_blocks)
         ]
 
         self.dropout = eqx.nn.Dropout(self.cfg.dropout_rate)
@@ -342,7 +342,7 @@ class VisionTransformer(eqx.Module):
             : x.shape[0]
         ]  # Slice to the same length as x, as the positional embedding may be longer.
 
-        d_key, *attention_keys = jr.split(dropout_key, num=self.no_layers + 1)
+        d_key, *attention_keys = jr.split(dropout_key, num=self.no_blocks + 1)
 
         enable_dropout = False
         if self.cfg.dropout_rate is not None and self.cfg.dropout_rate != 0:

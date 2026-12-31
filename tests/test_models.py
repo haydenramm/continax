@@ -87,7 +87,7 @@ class TestVit(unittest.TestCase):
             patch_size=2,
             no_patches=7**2,
             no_heads=1,
-            no_layers=1,
+            no_blocks=1,
             embedding_dim=128,
             hidden_dim=128,
         )
