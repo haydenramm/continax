@@ -44,8 +44,8 @@ class PatchEmbeddingCfg(eqx.Module):
 
     Attributes:
             input_channels (int): Size of channel dimension for input images (i.e. would be 3 for RGB images).
-            embedding_dim (int):
-            patch_size (int):
+            embedding_dim (int):  Dimensionality of the vector embedding representations for input tokens.
+            patch_size (int):     The height / width of a single patch (i.e. area of the patch is patch_size ** 2)
     """
 
     input_channels: int = eqx.field(default=1, static=True)
@@ -125,7 +125,18 @@ class PatchEmbedding(eqx.Module):
 
 
 class AttentionBlock(eqx.Module):
-    """Equinox module implementation of a single attention head."""
+    """Equinox module implementation of a single attention head.
+
+    Attributes:
+        layer_norm1 (eqx.nn.LayerNorm):        First layer normalization layer, applied before the Self-Attention module.
+        layer_norm2 (eqx.nn.LayerNorm):        Second layer normalization layer, applied before the Multilayer Perceptron.
+        attention (eqx.nn.MultiheadAttention): Multiheaded attention module.
+        linear1 (eqx.nn.Linear):               First of the two MLP layers in the Attention Block.
+        linear2 (eqx.nn.Linear):               Second of the two MLP layers in the Attention Block.
+        dropout1 (eqx.nn.Dropout):             First dropout module, applied after the activation of the linear1 layer.
+        dropout2 (eqx.nn.Dropout):             Second dropout module, applied after the linear2 layer.
+        cfg (AttentionBlockCfg):               Configuration class for the Attention block, containing all hyperparameters of the block.ß
+    """
 
     layer_norm1: eqx.nn.LayerNorm
     layer_norm2: eqx.nn.LayerNorm
@@ -138,9 +149,16 @@ class AttentionBlock(eqx.Module):
 
     def __init__(
         self,
-        cfg: dict | AttentionBlockCfg,
+        cfg: AttentionBlockCfg,
         key: jax.Array,
     ) -> None:
+        """Initialization function for the Attention Block module.
+
+        Attributes:
+            cfg (AttentionBlockCfg): Instance of the AttentionBlockCfg object used to set hyperparameters
+                                     of the Attention Block.
+            key: (jax.Array):        PRNG key for generating the Attention Block.
+        """
 
         if isinstance(cfg, AttentionBlockCfg):
             self.cfg = replace(AttentionBlockCfg(), **cfg.__dict__)
@@ -171,6 +189,7 @@ class AttentionBlock(eqx.Module):
         x: jax.Array,
         dropout_key=None,
     ) -> jax.Array:
+        """Forwards pass for the Attention Block module."""
 
         if dropout_key is None:
             dropout_key = jr.key(0)
