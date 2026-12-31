@@ -55,6 +55,7 @@ class Algorithm(ABC):
             k: {"accs": [], "losses": []} for k in range(len(dataloader_dict))
         }
 
+    @staticmethod
     @eqx.filter_jit
     def evaluate_step(model, model_state, imgs):
         logits, _ = jax.vmap(model, in_axes=(0, None), axis_name="batch")(
@@ -142,9 +143,9 @@ class Algorithm(ABC):
             acc (float):        Classification accuracy across the samples.
             new_model_state (tuple):
         """
-        logits, new_model_state = jax.vmap(model, in_axes=(0, None), axis_name="batch")(
-            X, model_state
-        )
+        logits, new_model_state = jax.vmap(
+            model, in_axes=(0, None), out_axes=(0, None), axis_name="batch"
+        )(X, model_state)
         acc = jnp.mean(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
         return jnp.mean(optax.softmax_cross_entropy(logits, y)), (acc, new_model_state)
 

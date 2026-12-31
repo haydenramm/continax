@@ -80,23 +80,34 @@ class LWF(Algorithm):
     @staticmethod
     @eqx.filter_jit
     def ce_loss_with_temperature(
-        model: eqx.Module, X: jax.Array, y: jax.Array, temperature: float
+        model: eqx.Module,
+        model_state: tuple,
+        X: jax.Array,
+        y: jax.Array,
+        temperature: float,
     ) -> float:
         """Cross-entropy loss calculation with temperature hyperparameter. This is recommended by the
         original authors when calculating predictions on the current task by old parameters.
 
         Args:
             model (eqx.Module): Model PyTree for model on whose predictions we want to calculate CE loss.
+            model_state (tuple):
             X (jax.Array):      Data examples which we will use to calculate the CE loss.
             y (jax.Array):      Ground truth labels for the examples used to calculate the CE loss.
+            temperature (float):
 
         Returns:
             ce_loss (float):    Loss on the batch as a floating point value.
+            acc (float):
+            model_state:
         """
 
-        logits = jax.vmap(model)(X) / temperature
+        logits, model_state = jax.vmap(
+            model, in_axes=(0, None), out_axes=(0, None), axis_name="batch"
+        )(X, model_state)
+        logits = logits / temperature  # rescale logits with temperature parameter.
         acc = jnp.mean(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
-        return jnp.mean(optax.softmax_cross_entropy(logits, y)), acc
+        return jnp.mean(optax.softmax_cross_entropy(logits, y)), (acc, model_state)
 
     @staticmethod
     def r2_penalty(model_pytree: eqx.Module) -> float:
@@ -120,7 +131,7 @@ class LWF(Algorithm):
         model.layers[-1] = self.shared_model_params[idx]
         for imgs, labels in loader:
             y = self.one_hot(labels)
-            logits, _ = self.evaluate_step(self.model_state, imgs)
+            logits = self.evaluate_step(self.model, self.model_state, imgs)
             acc += jax.jit(jnp.mean)(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
 
             loss += jax.jit(jnp.mean)(optax.softmax_cross_entropy(logits, y))
@@ -155,9 +166,9 @@ class LWF(Algorithm):
         @eqx.filter_jit
         def step_warmup(model, opt_state, model_state, imgs, y):
             """Warmup steps only optimize on the new task until convergence."""
-            (batch_loss, acc), g = eqx.filter_value_and_grad(
+            (batch_loss, (acc, model_state)), g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
-            )(model, imgs, y)
+            )(model, imgs, y, model_state)
 
             if self.cfg.apply_r2_penalty:
                 batch_loss, g = apply_r2_penalty(model, batch_loss, g)
@@ -178,9 +189,9 @@ class LWF(Algorithm):
             g = jax.tree.map(lambda p: 0, eqx.filter(model, eqx.is_array))
 
             # NEW TASK LOSS
-            (new_task_loss, acc), new_g = eqx.filter_value_and_grad(
+            (new_task_loss, (acc, model_state)), new_g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
-            )(model, imgs, y)
+            )(model, imgs, y, model_state)
             batch_loss += new_task_loss
             g = jax.tree.map(lambda g, ng: g + ng, g, new_g)
 
@@ -198,7 +209,7 @@ class LWF(Algorithm):
 
                 (old_task_loss, _), new_g = eqx.filter_value_and_grad(
                     self.ce_loss_with_temperature, has_aux=True
-                )(old_model, imgs, old_labels, self.cfg.temperature)
+                )(old_model, model_state, imgs, old_labels, self.cfg.temperature)
 
                 new_g_old_params = new_g.layers[-1]
                 if self.cfg.apply_r2_penalty:
@@ -232,7 +243,11 @@ class LWF(Algorithm):
             old_model.layers[-1] = self.shared_model_params[i]
             old_task_labels = []
             for imgs, _ in loader:
-                old_task_labels.append(jax.vmap(old_model)(imgs))
+                old_labels_batch, self.model_state = jax.vmap(
+                    old_model, in_axes=(0, None), out_axes=(0, None)
+                )(imgs, self.model_state)
+
+                old_task_labels.append(old_labels_batch)
             return old_task_labels
 
         if idx > 0:

@@ -12,9 +12,10 @@ import unittest
 
 import jax.random as jr
 import optax
+from torch.utils.data import DataLoader, Subset
 
 from continax.algorithms import GEM, LWF, VCL, VOGN, Joint, NaiveFinetune
-from continax.benchmarks import SplitMNIST
+from continax.benchmarks import SplitMNIST, numpy_collate
 from continax.models import *
 
 DATALOADER_DICT = SplitMNIST(
@@ -25,6 +26,16 @@ DATALOADER_DICT = SplitMNIST(
     classes_list=[[0, 1], [2, 3]],
     batch_size=256,
 )
+
+
+SMALL_DICT = {
+    task: DataLoader(
+        Subset(loader.dataset, range(8)),
+        batch_size=4,
+        collate_fn=numpy_collate,
+    )
+    for task, loader in DATALOADER_DICT.items()
+}
 
 
 def run_joint(testcase):
@@ -67,7 +78,7 @@ class TestMLP(unittest.TestCase):
         cfg = MLPCfg(layer_sizes=(14**2, 32, 32, 10))
         self.model = MLP(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
-        self.dataloader_dict = DATALOADER_DICT
+        self.dataloader_dict = SMALL_DICT
         self.model_state = None
         return super().setUp()
 
@@ -84,7 +95,7 @@ class TestLeNet5(unittest.TestCase):
         cfg = LeNet5Cfg(img_size=14)
         self.model = LeNet5(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
-        self.dataloader_dict = DATALOADER_DICT
+        self.dataloader_dict = SMALL_DICT
         self.model_state = None
         return super().setUp()
 
@@ -108,7 +119,7 @@ class TestVit(unittest.TestCase):
         )
         self.model = VisionTransformer(key=jr.key(0), cfg=cfg)
         self.opt = optax.adam(1e-3)
-        self.dataloader_dict = DATALOADER_DICT
+        self.dataloader_dict = SMALL_DICT
         self.model_state = None
         return super().setUp()
 

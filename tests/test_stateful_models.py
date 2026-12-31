@@ -4,9 +4,10 @@ import unittest
 import equinox as eqx
 import jax.random as jr
 import optax
+from torch.utils.data import DataLoader, Subset
 
 from continax.algorithms import Joint
-from continax.benchmarks import SplitMNIST
+from continax.benchmarks import SplitMNIST, numpy_collate
 from continax.models import *
 
 faulthandler.dump_traceback_later(10, repeat=True)
@@ -19,6 +20,16 @@ DATALOADER_DICT = SplitMNIST(
     classes_list=[[0, 1], [2, 3]],
     batch_size=256,
 )
+
+
+SMALL_DICT = {
+    task: DataLoader(
+        Subset(loader.dataset, range(8)),
+        batch_size=4,
+        collate_fn=numpy_collate,
+    )
+    for task, loader in DATALOADER_DICT.items()
+}
 
 
 def run_joint(testcase):
@@ -38,7 +49,7 @@ class TestResNet18(unittest.TestCase):
             key=jr.key(0), cfg=cfg
         )
         self.opt = optax.adam(1e-3)
-        self.dataloader_dict = DATALOADER_DICT
+        self.dataloader_dict = SMALL_DICT
         return super().setUp()
 
     def test_setup(self):

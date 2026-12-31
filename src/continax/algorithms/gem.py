@@ -84,9 +84,9 @@ class GEM(Algorithm):
         @eqx.filter_jit
         def step(model, opt_state, model_state, X, y):
 
-            (loss, acc), g = eqx.filter_value_and_grad(self.ce_loss, has_aux=True)(
-                model, X, y, model_state
-            )
+            (loss, (acc, model_state)), g = eqx.filter_value_and_grad(
+                self.ce_loss, has_aux=True
+            )(model, X, y, model_state)
 
             if idx != 0:
                 g = project_gradient(

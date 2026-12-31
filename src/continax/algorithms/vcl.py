@@ -281,7 +281,7 @@ class VCL(VariationalAlgorithm):
                 sampled_model_params = jax.tree.map(
                     lambda m, r: (
                         m
-                        + jr.normal(key=jr.key(key), shape=r.shape)
+                        + jr.normal(key, shape=r.shape)
                         * jnp.sqrt(jax.nn.softplus(r) + 1e-8)
                     ),
                     mus,

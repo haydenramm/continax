@@ -4,9 +4,10 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import optax
+from torch.utils.data import DataLoader, Subset
 
 from continax.algorithms import *
-from continax.benchmarks import SplitCIFAR10
+from continax.benchmarks import SplitCIFAR10, numpy_collate
 from continax.models import LeNet5, LeNet5Cfg
 
 DATALOADER_DICT = SplitCIFAR10(
@@ -17,6 +18,14 @@ DATALOADER_DICT = SplitCIFAR10(
     classes_list=[[0, 1], [2, 3]],
     batch_size=256,
 )
+DATALOADER_DICT = {
+    task: DataLoader(
+        Subset(loader.dataset, range(8)),
+        batch_size=4,
+        collate_fn=numpy_collate,
+    )
+    for task, loader in DATALOADER_DICT.items()
+}
 CFG = LeNet5Cfg(img_size=14, in_channels=3)
 OPT = optax.adam(1e-3)
 
@@ -48,14 +57,14 @@ class TestLWF(unittest.TestCase):
         self.model = LeNet5(key=jr.key(0), cfg=CFG)
         return super().setUp()
 
-    def test_run_lwf_loop_no_warmup(self):
+    def test_run_lwf_loop_warmup_only(self):
         cfg = LWFConfig(warmup_epochs=1)
         lwf = LWF(self.model, DATALOADER_DICT, OPT, cfg=cfg)
         (model, shared_params) = lwf.run_continual_learning_loop(1)
         self.assertIsInstance(model, LeNet5)
         self.assertIsInstance(shared_params, list)
 
-    def test_run_lwf_loop_warmup(self):
+    def test_run_lwf_loop(self):
         cfg = LWFConfig(warmup_epochs=1)
         lwf = LWF(self.model, DATALOADER_DICT, OPT, cfg=cfg)
         (model, shared_params) = lwf.run_continual_learning_loop(2)

@@ -76,15 +76,22 @@ class NaiveFinetune(Algorithm):
 
             Returns:
                 updated_model (eqx.Module): Updated model PyTree after a single optimization step.
-                state (tuple):              Updated named tuple tracking the internal state of the optimizer.
+                opt_state (tuple):              Updated named tuple tracking the internal state of the optimizer.
+                model_state (tuple):
                 batch_loss (float):         Gross loss across the batch as a floating point value.
                 acc (float):                Accuracy as a fraction between 0.0 and 1.0.
             """
-            (batch_loss, acc), g = eqx.filter_value_and_grad(
+            (batch_loss, (acc, model_state)), g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
             )(model, imgs, labels, model_state)
-            updates, state = self.opt.update(g, opt_state)
-            return eqx.apply_updates(model, updates), state, batch_loss, acc
+            updates, opt_state = self.opt.update(g, opt_state)
+            return (
+                eqx.apply_updates(model, updates),
+                opt_state,
+                model_state,
+                batch_loss,
+                acc,
+            )
 
         current_accs = []
         current_losses = []

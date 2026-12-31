@@ -118,7 +118,7 @@ class EWC(Algorithm):
             Args:
                 model (eqx.Module): Model PyTree of the model which we are optimizing in this
                                     gradient descent step.
-                opt_state (tuple):      Tuple (named tuple) internal state object for Optax optimizers.
+                opt_state (tuple):  Tuple (named tuple) internal state object for Optax optimizers.
                 model_state (tuple):
                 imgs (jax.Array):   Training examples used to compute gradient descent step.
                 labels (jax.Array): Ground truth training labels for selected examples.
@@ -129,7 +129,7 @@ class EWC(Algorithm):
                 ce_loss (float):    Cross-entropy loss for the batch, as a single floating point value.
                 acc (float):        Classification accuracy across the batch as a fraction between 0 and 1.
             """
-            (ce_loss, acc), ce_g = eqx.filter_value_and_grad(
+            ((ce_loss, (acc, model_state)), ce_g) = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
             )(model, imgs, labels, model_state)
             updates, opt_state = self.opt.update(ce_g, opt_state)
@@ -170,7 +170,7 @@ class EWC(Algorithm):
             """
 
             # First calculate ce loss and ce gradients
-            (ce_loss, (acc, model_state)), ce_g = eqx.filter_value_and_grad(
+            ((ce_loss, (acc, model_state)), ce_g) = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
             )(model, imgs, labels, model_state)
 
