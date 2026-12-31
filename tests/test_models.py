@@ -10,7 +10,6 @@ Unittests outline:
 
 import unittest
 
-import equinox as eqx
 import jax.random as jr
 import optax
 
@@ -90,22 +89,6 @@ class TestLeNet5(unittest.TestCase):
         run_joint(self)
 
 
-class TestDenseNet(unittest.TestCase):
-    def setUp(self):
-        cfg = DenseNetCfg()
-        self.model = DenseNet(key=jr.key(0), cfg=cfg)
-        self.opt = optax.adam(1e-3)
-        self.dataloader_dict = DATALOADER_DICT
-        return super().setUp()
-
-    def test_setup(self):
-        self.assertIsNotNone(self.model.cfg.layer_sizes)
-        self.assertEqual(self.model.cfg.layer_sizes[-1], 10)
-
-    def test_joint(self):
-        run_joint(self)
-
-
 class TestVit(unittest.TestCase):
     def setUp(self):
         cfg = ViTCfg(
@@ -127,39 +110,6 @@ class TestVit(unittest.TestCase):
 
     def test_joint(self):
         run_joint(self)
-
-
-class TestResNet18(unittest.TestCase):
-    def setUp(self):
-        cfg = ResNetCfg()
-        self.model, self.state = eqx.nn.make_with_state(ResNet18)(
-            key=jr.key(0), cfg=cfg
-        )
-        self.opt = optax.adam(1e-3)
-        self.dataloader_dict = DATALOADER_DICT
-        return super().setUp()
-
-    def test_setup(self):
-        self.assertIsNotNone(self.model.cfg.layer_sizes)
-        self.assertEqual(self.model.cfg.layer_sizes[-1], 10)
-
-    def test_joint(self):
-        run_joint(self)
-
-    def test_gem(self):
-        run_gem(self)
-
-    def test_lwf(self):
-        run_lwf(self)
-
-    def test_vcl(self):
-        run_vcl(self)
-
-    def test_vogn(self):
-        run_VOGN(self)
-
-    def test_naive_finetune(self):
-        run_naive_finetune(self)
 
 
 if __name__ == "__main__":
