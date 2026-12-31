@@ -24,6 +24,7 @@ class ViTCfg(eqx.Module):
         input_channels (int): Number of channels in the input image. For an RGB image, this should be 3.
         layer_sizes (tuple):  Dimensions of the final (unembedding) layer; the tuple should therefore have 2 entries.
                               Final entry should be (e.g.) the number of classes in classification tasks.
+        no_classes (int):     Number of classifications in the classification task.
     """
 
     embedding_dim: int = eqx.field(default=512, static=True)
@@ -35,6 +36,7 @@ class ViTCfg(eqx.Module):
     no_patches: int = eqx.field(default=64, static=True)
     input_channels: int = eqx.field(default=1, static=True)
     layer_sizes: tuple = (512, 10)
+    no_classes: int = 10
 
 
 class PatchEmbeddingCfg(eqx.Module):
@@ -119,9 +121,6 @@ class PatchEmbedding(eqx.Module):
                 raise ValueError(
                     f"Error: {field.name} value provided in configuration is None."
                 )
-
-        if self.cfg.embedding_dim != self.cfg.layer_sizes[-1]:
-            raise ValueError("Error: mismatch in layer sizes and embedding dimensions.")
 
 
 class AttentionBlock(eqx.Module):
