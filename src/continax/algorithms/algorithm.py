@@ -55,6 +55,13 @@ class Algorithm(ABC):
             k: {"accs": [], "losses": []} for k in range(len(dataloader_dict))
         }
 
+    @eqx.filter_jit
+    def evaluate_step(model, model_state, imgs):
+        logits, _ = jax.vmap(model, in_axes=(0, None), axis_name="batch")(
+            imgs, model_state
+        )
+        return logits
+
     def validate_single_task(self, loader: DataLoader) -> tuple[float, float]:
         """Performs validation on a single task's dataloader object. Used to check performance on a certain task
         when training on another one.
@@ -73,10 +80,7 @@ class Algorithm(ABC):
         # Iterate over batches in dataloader.s
         for imgs, labels in loader:
             y = self.one_hot(labels)
-            logits, state = jax.jit(
-                jax.vmap(self.model, in_axes=(0, None), axis_name="batch")
-            )(imgs, self.model_state)
-            self.model_state = state
+            logits = self.evaluate_step(self.model, self.model_state, imgs)
 
             acc += jax.jit(jnp.mean)(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
 
