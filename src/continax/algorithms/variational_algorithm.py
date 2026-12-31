@@ -20,15 +20,17 @@ class VariationalAlgorithm(Algorithm):
         stats (dict):           Dictionary of loss and accuracy statistics for each task at each epoch.
         mus (eqx.Module):       Mean-field-Gaussian estimates for the mean of each parameter's univarate Gaussian.
         sigmas (eqx.Module):    Mean-field-Gaussian estimates for the standard deviation of each parameter's univarate Gaussian.
+        model_state (tuple):
     """
 
     algorithm_name: str
     mus: eqx.Module
     sigmas: eqx.Module
+    model_state: tuple
 
     @staticmethod
     @eqx.filter_jit
-    def ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array) -> float:
+    def ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array, model_state) -> float:
         """Cross-entropy loss function. Unlike the implementation in the base algorithm class, this does not
         give an accuracy calculation.
 
@@ -39,9 +41,12 @@ class VariationalAlgorithm(Algorithm):
 
         Returns:
             loss (float):       Loss on the samples.
+            model_state (tuple):
         """
-        logits = jax.vmap(model, in_axes=0)(X)
-        return jnp.mean(optax.softmax_cross_entropy(logits, y))
+        logits, model_state = jax.vmap(model, in_axes=(0, None), axis_name="batch")(
+            X, model
+        )
+        return jnp.mean(optax.softmax_cross_entropy(logits, y)), model_state
 
     @abstractmethod
     def run_continual_learning_loop(self, epochs):

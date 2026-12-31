@@ -165,8 +165,8 @@ class LWF(Algorithm):
             updates, opt_state = self.opt.update(g, opt_state)
             return (
                 eqx.apply_updates(model, updates),
-                model_state,
                 opt_state,
+                model_state,
                 batch_loss,
                 acc,
             )
@@ -217,8 +217,8 @@ class LWF(Algorithm):
             return (
                 eqx.apply_updates(model, updates),
                 new_shared_model_params,
-                model_state,
                 opt_state,
+                model_state,
                 batch_loss,
                 acc,
             )

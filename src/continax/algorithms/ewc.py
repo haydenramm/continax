@@ -82,7 +82,7 @@ class EWC(Algorithm):
         @staticmethod
         @eqx.filter_jit
         def calculate_fisher_diag(
-            model: eqx.Module, X: jax.Array, y: jax.Array
+            model: eqx.Module, model_state: tuple, X: jax.Array, y: jax.Array
         ) -> eqx.Module:
             """Computes the diagonal approximation to the Fisher Information Matrix. Note that this is NOT
             the quote-unquote 'empirical Fisher' sometimes seen in literature (here, the ground truth labels
@@ -91,6 +91,7 @@ class EWC(Algorithm):
             Args:
                 model (eqx.Module):       Model PyTree of the model for whom we are computing the diagonal
                                           approximation to the Fisher Information Matrix.
+                model_state (tuple):
                 X (jax.Array):            Training samples used to calculated the diagnonal FIM.
                 y (jax.Array):            One-hot encoded ground truth labels for the selected
                                           training examples.
@@ -98,20 +99,27 @@ class EWC(Algorithm):
             Returns:
                 fisher_diag (eqx.Module): Diagonal approximation to FIM, using squared gradients.
             """
-            g, _ = eqx.filter_grad(self.ce_loss, has_aux=True)(model, X, y)
+            g, (_, model_state) = eqx.filter_grad(self.ce_loss, has_aux=True)(
+                model, X, y, model_state
+            )
             fisher_diag = jax.tree.map(lambda g: g * g, g)
-            return fisher_diag
+            return fisher_diag, model_state
 
         @eqx.filter_jit
         def step_without_ewc(
-            model: eqx.Module, state: tuple, imgs: jax.Array, labels: jax.Array
+            model: eqx.Module,
+            opt_state: tuple,
+            model_state: tuple,
+            imgs: jax.Array,
+            labels: jax.Array,
         ) -> tuple[eqx.Module, tuple, float, float]:
             """Optimization step without EWC calculation (i.e. for gradient descent on the first task).
 
             Args:
                 model (eqx.Module): Model PyTree of the model which we are optimizing in this
                                     gradient descent step.
-                state (tuple):      Tuple (named tuple) internal state object for Optax optimizers.
+                opt_state (tuple):      Tuple (named tuple) internal state object for Optax optimizers.
+                model_state (tuple):
                 imgs (jax.Array):   Training examples used to compute gradient descent step.
                 labels (jax.Array): Ground truth training labels for selected examples.
 
@@ -123,16 +131,23 @@ class EWC(Algorithm):
             """
             (ce_loss, acc), ce_g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
-            )(model, imgs, labels)
-            updates, state = self.opt.update(ce_g, state)
+            )(model, imgs, labels, model_state)
+            updates, opt_state = self.opt.update(ce_g, opt_state)
 
-            return eqx.apply_updates(model, updates), state, ce_loss, acc
+            return (
+                eqx.apply_updates(model, updates),
+                opt_state,
+                model_state,
+                ce_loss,
+                acc,
+            )
 
         @eqx.filter_jit
         def step_with_ewc(
             model: eqx.Module,
             old_models: list,
-            state: tuple,
+            opt_state: tuple,
+            model_state: tuple,
             imgs: jax.Array,
             labels: jax.Array,
             lam: float,
@@ -142,7 +157,8 @@ class EWC(Algorithm):
             Args:
                 model (eqx.Module): Model PyTree of the model which we are optimizing in this
                                     gradient descent step.
-                state (tuple):      Tuple (named tuple) internal state object for Optax optimizers.
+                opt_state (tuple):      Tuple (named tuple) internal state object for Optax optimizers.
+                model_state (tuple):
                 imgs (jax.Array):   Training examples used to compute gradient descent step.
                 labels (jax.Array): Ground truth training labels for selected examples.
 
@@ -154,14 +170,16 @@ class EWC(Algorithm):
             """
 
             # First calculate ce loss and ce gradients
-            (ce_loss, acc), ce_g = eqx.filter_value_and_grad(
+            (ce_loss, (acc, model_state)), ce_g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
-            )(model, imgs, labels)
+            )(model, imgs, labels, model_state)
 
             ewc_g = jax.tree.map(lambda p: 0, eqx.partition(model, eqx.is_array))[0]
             ewc_losses = []
             for om in old_models:
-                fisher_diag = calculate_fisher_diag(om, imgs, labels)
+                fisher_diag, model_state = calculate_fisher_diag(
+                    om, model_state, imgs, labels
+                )
                 ewc_loss, ewc_gi = eqx.filter_value_and_grad(self.ewc_penalty)(
                     model, om, fisher_diag, lam
                 )
@@ -171,13 +189,19 @@ class EWC(Algorithm):
             # Aggregate losses and gradients, backpropagate.
             total_loss = sum(ewc_losses) + ce_loss
             total_g = jax.tree.map(lambda cg, eg: cg + eg, ce_g, ewc_g)
-            updates, state = self.opt.update(total_g, state)
-            return eqx.apply_updates(model, updates), state, total_loss, acc
+            updates, opt_state = self.opt.update(total_g, opt_state)
+            return (
+                eqx.apply_updates(model, updates),
+                opt_state,
+                model_state,
+                total_loss,
+                acc,
+            )
 
         current_accs = []
         current_losses = []
 
-        state = self.opt.init(eqx.filter(self.model, eqx.is_array))
+        opt_state = self.opt.init(eqx.filter(self.model, eqx.is_array))
         for epoch in range(1, epochs + 1):
             loss = 0.0
             epoch_acc = 0.0
@@ -187,17 +211,22 @@ class EWC(Algorithm):
                 y = self.one_hot(labels)
 
                 if len(self.old_models) == 0:
-                    self.model, state, batch_loss, acc = step_without_ewc(
-                        self.model, state, imgs, y
+                    self.model, opt_state, self.model_state, batch_loss, acc = (
+                        step_without_ewc(
+                            self.model, opt_state, self.model_state, imgs, y
+                        )
                     )
                 else:
-                    self.model, state, batch_loss, acc = step_with_ewc(
-                        self.model,
-                        self.old_models,
-                        state,
-                        imgs,
-                        y,
-                        lam=self.lam,
+                    self.model, opt_state, self.model_state, batch_loss, acc = (
+                        step_with_ewc(
+                            self.model,
+                            self.old_models,
+                            opt_state,
+                            self.model_state,
+                            imgs,
+                            y,
+                            lam=self.lam,
+                        )
                     )
 
                 loss += batch_loss

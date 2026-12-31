@@ -242,6 +242,7 @@ class VCL(VariationalAlgorithm):
         rhos_cached: eqx.Module,
         mc_sample_no: int,
         ce_loss: callable,
+        model_state,
         X: jax.Array,
         y: jax.Array,
         key: jax.Array,
@@ -276,11 +277,11 @@ class VCL(VariationalAlgorithm):
 
         @eqx.filter_jit
         def mc_est_ce_loss():
-            def sample_and_loss(carry, sample_idx):
+            def sample_and_loss(model_state, key):
                 sampled_model_params = jax.tree.map(
                     lambda m, r: (
                         m
-                        + jr.normal(key=jr.key(key + carry), shape=r.shape)
+                        + jr.normal(key=jr.key(key), shape=r.shape)
                         * jnp.sqrt(jax.nn.softplus(r) + 1e-8)
                     ),
                     mus,
@@ -291,43 +292,45 @@ class VCL(VariationalAlgorithm):
                     lambda sp, p: sp, sampled_model_params, model_params
                 )
                 sampled_model = eqx.combine(sampled_model_params, model_static)
-                ce = ce_loss(sampled_model, X, y)
-                return carry + 1, ce
+                ce, model_state = ce_loss(sampled_model, X, y, model_state)
+                return model_state, ce
 
-            _, ces = lax.scan(sample_and_loss, init=0, length=mc_sample_no)
-            return sum(ces) / len(ces)
+            keys = jr.split(jr.key(key), mc_sample_no)
+            _, ces = lax.scan(sample_and_loss, model_state, keys)
+            return sum(ces) / len(ces), model_state
 
-        return mc_est_ce_loss() + calculate_kld()
+        return mc_est_ce_loss() + calculate_kld(), model_state
 
     def train_single_task(self, idx, loader, epochs):
 
         @eqx.filter_jit
-        def step(mus, rhos, state, X, y, key):
-            loss, g = eqx.filter_value_and_grad(self.total_loss)(
+        def step(mus, rhos, opt_state, model_state, X, y, key):
+            ((loss, model_state), g) = eqx.filter_value_and_grad(self.total_loss)(
                 (mus, rhos),
                 model_pytree=self.model,
                 mus_cached=self.mus_cached,
                 rhos_cached=self.rhos_cached,
                 mc_sample_no=self.cfg.mc_sample_no,
                 ce_loss=self.ce_loss,
+                model_state=model_state,
                 X=X,
                 y=y,
                 key=key,
             )
-            updates, state = self.opt.update(g, state)
-            return eqx.apply_updates((mus, rhos), updates), state, loss
+            updates, opt_state = self.opt.update(g, opt_state)
+            return eqx.apply_updates((mus, rhos), updates), opt_state, model_state, loss
 
         current_losses = []
 
-        state = self.opt.init((self.mus, self.rhos))
+        opt_state = self.opt.init((self.mus, self.rhos))
         for epoch in range(1, epochs + 1):
             epoch_loss = 0.0
             print(f"Epoch {epoch}")
             for imgs, labels in loader:
                 key = int(time.time_ns() - round(time.time_ns()))
                 y = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
-                (self.mus, self.rhos), state, batch_loss = step(
-                    self.mus, self.rhos, state, imgs, y, key
+                (self.mus, self.rhos), opt_state, self.model_state, batch_loss = step(
+                    self.mus, self.rhos, opt_state, self.model_state, imgs, y, key
                 )
 
                 epoch_loss += jnp.mean(batch_loss)

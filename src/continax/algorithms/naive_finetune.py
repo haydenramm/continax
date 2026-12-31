@@ -59,13 +59,18 @@ class NaiveFinetune(Algorithm):
 
         @eqx.filter_jit
         def step_ce(
-            model: eqx.Module, state: tuple, imgs: jax.Array, labels: jax.Array
+            model: eqx.Module,
+            opt_state: tuple,
+            model_state: tuple,
+            imgs: jax.Array,
+            labels: jax.Array,
         ) -> tuple[eqx.Module, tuple, float, float]:
             """Optimization step for CE loss.
 
             Args:
                 model (eqx.Module):         PyTree of model to be optimized.
-                state (tuple):              Tuple / named tuple state object which tracsk the internal state of the optimizmation processs
+                opt_state (tuple):          Tuple / named tuple state object which tracsk the internal state of the optimizmation processs
+                model_state (tuple):
                 imgs (jax.Array):           Arrays from the batch of training data used for the optimization step.
                 labels (jax.Array):         Ground truth labels for data in the batch.
 
@@ -77,14 +82,14 @@ class NaiveFinetune(Algorithm):
             """
             (batch_loss, acc), g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
-            )(model, imgs, labels)
-            updates, state = self.opt.update(g, state)
+            )(model, imgs, labels, model_state)
+            updates, state = self.opt.update(g, opt_state)
             return eqx.apply_updates(model, updates), state, batch_loss, acc
 
         current_accs = []
         current_losses = []
 
-        state = self.opt.init(eqx.filter(self.model, eqx.is_array))
+        opt_state = self.opt.init(eqx.filter(self.model, eqx.is_array))
         for epoch in range(1, epochs + 1):
             loss = 0.0
             epoch_acc = 0.0
@@ -92,8 +97,8 @@ class NaiveFinetune(Algorithm):
             for imgs, labels in loader:
                 labels = self.one_hot(labels)
 
-                self.model, state, batch_loss, acc = step_ce(
-                    self.model, state, imgs, labels
+                self.model, opt_state, self.model_state, batch_loss, acc = step_ce(
+                    self.model, opt_state, self.model_state, imgs, labels
                 )
 
                 loss += jnp.mean(batch_loss)

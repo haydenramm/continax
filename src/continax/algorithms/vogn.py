@@ -99,6 +99,7 @@ class VOGN(VariationalAlgorithm):
         model_pytree: eqx.Module,
         mc_sample_no: int,
         ce_loss: callable,
+        model_state,
         X: jax.Array,
         y: jax.Array,
         key: jax.Array,
@@ -106,11 +107,14 @@ class VOGN(VariationalAlgorithm):
 
         (mus, sigmas) = mus_and_sigmas
 
-        def sample_gradients(cumulative, sample_idx):
+        cumulative = (
+            jax.tree.map(lambda p: jnp.zeros_like(p), mus),
+            jax.tree.map(lambda p: jnp.zeros_like(p), mus),
+        )
+
+        def sample_gradients(model_state, key):
             sampled_model_parameters = jax.tree.map(
-                lambda m, s: (
-                    m + jr.normal(key=jr.key(key + sample_idx), shape=s.shape) * s**0.5
-                ),
+                lambda m, s: m + jr.normal(key=jr.key(key), shape=s.shape) * s**0.5,
                 mus,
                 sigmas,
             )
@@ -119,28 +123,27 @@ class VOGN(VariationalAlgorithm):
                 lambda sp, p: sp, sampled_model_parameters, model_params
             )
             sampled_model = eqx.combine(model_params, model_static)
-            loss, gradient = eqx.filter_value_and_grad(ce_loss)(sampled_model, X, y)
+            ((loss, model_state), gradient) = eqx.filter_value_and_grad(
+                ce_loss, has_aux=True
+            )(sampled_model, X, y, model_state)
 
-            avg_gradient = jax.tree.map(
+            cumulative[0] = jax.tree.map(
                 lambda cg, g: cg + g / mc_sample_no, cumulative[0], gradient
             )
-            avg_squared_gradient = jax.tree.map(
+            cumulative[1] = jax.tree.map(
                 lambda sg, g: sg + g**2 / mc_sample_no, cumulative[1], gradient
             )
 
-            return (avg_gradient, avg_squared_gradient), loss
+            return model_state, loss
 
-        init = (
-            jax.tree.map(lambda p: jnp.zeros_like(p), mus),
-            jax.tree.map(lambda p: jnp.zeros_like(p), mus),
-        )
+        keys = jr.split(jr.key(key), mc_sample_no)
         (avg_gradient, avg_squared_gradient), losses = lax.scan(
-            sample_gradients, init=init, xs=jnp.arange(mc_sample_no)
+            sample_gradients, init=model_state, xs=keys
         )
 
         average_losses = jnp.mean(losses)
 
-        return avg_gradient, avg_squared_gradient, average_losses
+        return avg_gradient, avg_squared_gradient, average_losses, model_state
 
     @staticmethod
     @eqx.filter_jit
@@ -155,9 +158,18 @@ class VOGN(VariationalAlgorithm):
     def train_single_task(self, idx, loader, epochs):
 
         @eqx.filter_jit
-        def step(mus, sigmas, ms, X, y, key, *, cfg, tau, N):
-            avg_grads, avg_squared_grads, average_losses = self.get_gradients(
-                (mus, sigmas), self.model, cfg.mc_sample_no, self.ce_loss, X, y, key
+        def step(mus, sigmas, ms, X, y, model_state, key, *, cfg, tau, N):
+            avg_grads, avg_squared_grads, average_losses, model_state = (
+                self.get_gradients(
+                    (mus, sigmas),
+                    self.model,
+                    cfg.mc_sample_no,
+                    self.ce_loss,
+                    model_state,
+                    X,
+                    y,
+                    key,
+                )
             )
 
             delta_twiddle = tau * cfg.delta * N**-1
@@ -179,7 +191,7 @@ class VOGN(VariationalAlgorithm):
                 ms,
             )
 
-            return (mus, ss, ms), average_losses
+            return (mus, ss, ms), model_state, average_losses
 
         current_losses = []
 
@@ -190,12 +202,13 @@ class VOGN(VariationalAlgorithm):
             for imgs, labels in loader:
                 key = int(time.time_ns() - round(time.time_ns()))
                 y = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
-                (self.mus, self.ss, self.ms), batch_loss = step(
+                (self.mus, self.ss, self.ms), self.model_state, batch_loss = step(
                     self.mus,
                     self.ss,
                     self.ms,
                     imgs,
                     y,
+                    self.model_state,
                     key,
                     cfg=self.cfg,
                     tau=tau,

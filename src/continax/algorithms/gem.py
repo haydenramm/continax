@@ -82,10 +82,10 @@ class GEM(Algorithm):
             return g_tilde
 
         @eqx.filter_jit
-        def step(model, state, X, y):
+        def step(model, opt_state, model_state, X, y):
 
             (loss, acc), g = eqx.filter_value_and_grad(self.ce_loss, has_aux=True)(
-                model, X, y
+                model, X, y, model_state
             )
 
             if idx != 0:
@@ -95,13 +95,13 @@ class GEM(Algorithm):
                     idx,
                 )
 
-            updates, state = self.opt.update(g, state)
-            return eqx.apply_updates(model, updates), state, loss, acc
+            updates, opt_state = self.opt.update(g, opt_state)
+            return eqx.apply_updates(model, updates), opt_state, model_state, loss, acc
 
         current_accs = []
         current_losses = []
 
-        state = self.opt.init(eqx.filter(self.model, eqx.is_array))
+        opt_state = self.opt.init(eqx.filter(self.model, eqx.is_array))
         for epoch in range(1, epochs + 1):
             epoch_loss = 0.0
             epoch_acc = 0.0
@@ -109,7 +109,9 @@ class GEM(Algorithm):
             for imgs, labels in loader:
                 y = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
 
-                self.model, state, batch_loss, acc = step(self.model, state, imgs, y)
+                self.model, opt_state, self.model_state, batch_loss, acc = step(
+                    self.model, opt_state, self.model_state, imgs, y
+                )
 
                 epoch_loss += batch_loss
                 epoch_acc += acc

@@ -128,7 +128,7 @@ class Algorithm(ABC):
         X: jax.Array,
         y: jax.Array,
         model_state: tuple | None = None,
-    ) -> tuple[float, float]:
+    ) -> tuple[float, tuple[float, tuple]]:
         """Cross-entropy loss function.
 
         Args:
@@ -140,6 +140,7 @@ class Algorithm(ABC):
         Returns:
             loss (float):       Loss on the samples.
             acc (float):        Classification accuracy across the samples.
+            new_model_state (tuple):
         """
         logits, new_model_state = jax.vmap(model, in_axes=(0, None), axis_name="batch")(
             X, model_state
