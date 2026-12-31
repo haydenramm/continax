@@ -47,11 +47,17 @@ class Joint(Algorithm):
     def train_single_task(self, epochs: int):
 
         @eqx.filter_jit
-        def step_ce(model: eqx.Module, state: tuple, imgs: jax.Array, y: jax.Array):
+        def step_ce(
+            model: eqx.Module,
+            opt_state: tuple,
+            model_state,
+            imgs: jax.Array,
+            y: jax.Array,
+        ):
             (batch_loss, (acc, new_model_state)), g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
-            )(model, imgs, y, self.model_state)
-            updates, state = self.opt.update(g, state)
+            )(model, imgs, y, model_state=model_state)
+            updates, state = self.opt.update(g, opt_state)
             return (
                 eqx.apply_updates(model, updates),
                 state,
@@ -65,7 +71,7 @@ class Joint(Algorithm):
 
         loader = self.combined_loader
 
-        state = self.opt.init(eqx.filter(self.model, eqx.is_array))
+        opt_state = self.opt.init(eqx.filter(self.model, eqx.is_array))
         for epoch in range(1, epochs + 1):
             epoch_loss = 0.0
             epoch_acc = 0.0
@@ -73,8 +79,8 @@ class Joint(Algorithm):
             for imgs, labels in loader:
                 y = self.one_hot(labels)
 
-                self.model, state, self.model_state, batch_loss, acc = step_ce(
-                    self.model, state, imgs, y
+                self.model, opt_state, self.model_state, batch_loss, acc = step_ce(
+                    self.model, opt_state, self.model_state, imgs, y
                 )
 
                 epoch_loss += jnp.mean(batch_loss)
