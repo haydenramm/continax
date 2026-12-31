@@ -14,16 +14,16 @@ class ViTCfg(eqx.Module):
     for all hyperparameters of the model, with default values for each.
 
     Attributes:
-        embedding_dim (int): Dimensionality of the vector embedding representations for input tokens.
-        hidden_dim (int):
-        no_heads
-        no_layers
-        dropout_rate
-        patch_size
-        no_patches
-        no_classes
-        input_channels
-        layer_sizes
+        embedding_dim (int):  Dimensionality of the vector embedding representations for input tokens.
+        hidden_dim (int):     Number of neurons in the hidden layer of the MLP for each attention head.
+        no_heads (int):       Number of attention heads in each attention block of the transformer..
+        no_layers (int):      Number of attention blocks that are stacked in series.
+        dropout_rate (float): If not None, this is the Bernoulli parameter of the dropout layer in the MLP of the transformer.
+        patch_size (int):     The height / width of a single patch (i.e. area of the patch is patch_size ** 2)
+        no_patches (int):     Number of patches into which we will segment the image.
+        input_channels (int): Number of channels in the input image. For an RGB image, this should be 3.
+        layer_sizes (tuple):  Dimensions of the final (unembedding) layer; the tuple should therefore have 2 entries.
+                              Final entry should be (e.g.) the number of classes in classification tasks.
     """
 
     embedding_dim: int = eqx.field(default=512, static=True)
@@ -33,9 +33,8 @@ class ViTCfg(eqx.Module):
     dropout_rate: float | None = eqx.field(default=None, static=True)
     patch_size: int = eqx.field(default=4, static=True)
     no_patches: int = eqx.field(default=64, static=True)
-    no_classes: int = eqx.field(default=10, static=True)
     input_channels: int = eqx.field(default=1, static=True)
-    layer_sizes: tuple = eqx.field(default=(512, 10), static=True)
+    layer_sizes: tuple = (512, 10)
 
 
 class PatchEmbeddingCfg(eqx.Module):
@@ -45,12 +44,12 @@ class PatchEmbeddingCfg(eqx.Module):
 
     Attributes:
             input_channels (int): Size of channel dimension for input images (i.e. would be 3 for RGB images).
-            output_shape (int):
+            embedding_dim (int):
             patch_size (int):
     """
 
     input_channels: int = eqx.field(default=1, static=True)
-    output_shape: int | None = eqx.field(default=None, static=True)
+    embedding_dim: int | None = eqx.field(default=None, static=True)
     patch_size: int | None = eqx.field(default=None, static=True)
 
 
@@ -64,7 +63,7 @@ class AttentionBlockCfg(eqx.Module):
 class PatchEmbedding(eqx.Module):
     """Submodule responsible for producing embedding vectors from patches drawn from a raw image.
     In effect, this is a single linear layer, mapping from a vector of size (patch_size) x (patch_size) x (input_channels)
-    -> (output_shape), where output_shape denotes the dimensionality of the vector embeddings.
+    -> (embedding_dim), where embedding_dim denotes the dimensionality of the vector embeddings.
 
     Attributes:
         linear (eqx.nn.Linear):  Embedding matrix, encoded as an equinox Linear submodule.
@@ -96,7 +95,7 @@ class PatchEmbedding(eqx.Module):
 
         self.linear = eqx.nn.Linear(
             self.patch_size**2 * self.cfg.input_channels,
-            self.cfg.output_shape,
+            self.cfg.embedding_dim,
             key=key,
         )
 
@@ -120,6 +119,9 @@ class PatchEmbedding(eqx.Module):
                 raise ValueError(
                     f"Error: {field.name} value provided in configuration is None."
                 )
+
+        if self.cfg.embedding_dim != self.cfg.layer_sizes[-1]:
+            raise ValueError("Error: mismatch in layer sizes and embedding dimensions.")
 
 
 class AttentionBlock(eqx.Module):
@@ -215,12 +217,15 @@ class VisionTransformer(eqx.Module):
     Attributes:
         patch_embedding (PatchEmbedding): Instance of the custom PatchEmbedding class. This is a submodule
                                           responsible for
-        positional_embedding
-        cls_token
-        attention_blocks
-        dropout
-        mlp
-        no_layers
+        positional_embedding (jax.Array): Array of positional embeddings. This is takes the same shape as the input X tensor, which
+                                          has dimensions (no_patches + 1, embedding_dim), and is simply added to the input X tensor, i.e.
+                                          X_positionally_encoded = X + positional_embedding.
+        cls_token (jax.Array):            Learned "class" token. Ideally, the model learns to do something useful with this token in order to
+                                          encapsulate global information about the image (e.g. its class).
+        attention_blocks (list):          List of Attention Block objects, stored as a class attribute.
+        dropout (eqx.nn.Dropout):         Dropout module.
+        unembedding (eqx.nn.Sequential):          Sin
+        no_layers (int)
     """
 
     patch_embedding: PatchEmbedding
@@ -228,7 +233,7 @@ class VisionTransformer(eqx.Module):
     cls_token: jax.Array
     attention_blocks: list[AttentionBlock]
     dropout: eqx.nn.Dropout
-    mlp: eqx.nn.Sequential
+    unembedding: eqx.nn.Sequential
     no_layers: int
     cfg: ViTCfg
 
@@ -255,11 +260,11 @@ class VisionTransformer(eqx.Module):
 
         self._check_cfg()
 
-        patch_embedding_cfg = {
-            "input_channels": self.cfg.input_channels,
-            "patch_size": self.cfg.patch_size,
-            "output_shape": self.cfg.embedding_dim,
-        }
+        patch_embedding_cfg = PatchEmbeddingCfg(
+            input_channels=self.cfg.input_channels,
+            patch_size=self.cfg.patch_size,
+            embedding_dim=self.cfg.embedding_dim,
+        )
         self.patch_embedding = PatchEmbedding(patch_embedding_cfg, key1)
 
         self.positional_embedding = jr.normal(
@@ -270,12 +275,12 @@ class VisionTransformer(eqx.Module):
 
         self.no_layers = self.cfg.no_layers
 
-        block_cfg = {
-            "input_shape": self.cfg.embedding_dim,
-            "hidden_dim": self.cfg.hidden_dim,
-            "no_heads": self.cfg.no_heads,
-            "dropout_rate": self.cfg.dropout_rate,
-        }
+        block_cfg = AttentionBlockCfg(
+            input_shape=self.cfg.embedding_dim,
+            hidden_dim=self.cfg.hidden_dim,
+            no_heads=self.cfg.no_heads,
+            dropout_rate=self.cfg.dropout_rate,
+        )
         self.attention_blocks = [
             AttentionBlock(
                 block_cfg,
@@ -286,10 +291,12 @@ class VisionTransformer(eqx.Module):
 
         self.dropout = eqx.nn.Dropout(self.cfg.dropout_rate)
 
-        self.mlp = eqx.nn.Sequential(
+        self.unembedding = eqx.nn.Sequential(
             [
                 eqx.nn.LayerNorm(self.cfg.embedding_dim),
-                eqx.nn.Linear(self.cfg.embedding_dim, self.cfg.no_classes, key=key5),
+                eqx.nn.Linear(
+                    self.cfg.embedding_dim, self.cfg.layer_sizes[-1], key=key5
+                ),
             ]
         )
 
@@ -329,6 +336,6 @@ class VisionTransformer(eqx.Module):
             x = block(x, dropout_key=attention_key)
 
         x = x[0]  # Select the CLS token.
-        x = self.mlp(x)
+        x = self.unembedding(x)
 
         return x
