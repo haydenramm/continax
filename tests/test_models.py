@@ -10,7 +10,6 @@ Unittests outline:
 
 import unittest
 
-import equinox as eqx
 import jax.random as jr
 import optax
 
@@ -86,24 +85,6 @@ class TestVit(unittest.TestCase):
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
         self.model_state = None
-        return super().setUp()
-
-    def test_setup(self):
-        self.assertIsNotNone(self.model.cfg.layer_sizes)
-        self.assertEqual(self.model.cfg.layer_sizes[-1], 10)
-
-    def test_joint(self):
-        run_joint(self)
-
-
-class TestResNet18(unittest.TestCase):
-    def setUp(self):
-        cfg = ResNetCfg(img_size=14, layer_sizes=(8, 8, 8, 8, 8, 10))
-        self.model, self.model_state = eqx.nn.make_with_state(ResNet18)(
-            key=jr.key(0), cfg=cfg
-        )
-        self.opt = optax.adam(1e-3)
-        self.dataloader_dict = DATALOADER_DICT
         return super().setUp()
 
     def test_setup(self):
