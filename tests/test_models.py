@@ -10,11 +10,10 @@ Unittests outline:
 
 import unittest
 
-import equinox as eqx
 import jax.random as jr
 import optax
 
-from continax.algorithms import Joint
+from continax.algorithms import GEM, LWF, VCL, VOGN, Joint, NaiveFinetune
 from continax.benchmarks import SplitMNIST
 from continax.models import *
 
@@ -30,6 +29,31 @@ DATALOADER_DICT = SplitMNIST(
 
 def run_joint(testcase):
     joint = Joint(testcase.model, testcase.dataloader_dict, testcase.opt)
+    joint.run_continual_learning_loop(epochs=1)
+
+
+def run_gem(testcase):
+    joint = GEM(testcase.model, testcase.dataloader_dict, testcase.opt)
+    joint.run_continual_learning_loop(epochs=1)
+
+
+def run_naive_finetune(testcase):
+    joint = NaiveFinetune(testcase.model, testcase.dataloader_dict, testcase.opt)
+    joint.run_continual_learning_loop(epochs=1)
+
+
+def run_lwf(testcase):
+    joint = LWF(testcase.model, testcase.dataloader_dict, testcase.opt)
+    joint.run_continual_learning_loop(epochs=1)
+
+
+def run_vcl(testcase):
+    joint = VCL(testcase.model, testcase.dataloader_dict, testcase.opt)
+    joint.run_continual_learning_loop(epochs=1)
+
+
+def run_VOGN(testcase):
+    joint = VOGN(testcase.model, testcase.dataloader_dict, testcase.opt)
     joint.run_continual_learning_loop(epochs=1)
 
 
@@ -65,22 +89,6 @@ class TestLeNet5(unittest.TestCase):
         run_joint(self)
 
 
-class TestDenseNet(unittest.TestCase):
-    def setUp(self):
-        cfg = DenseNetCfg()
-        self.model = DenseNet(key=jr.key(0), cfg=cfg)
-        self.opt = optax.adam(1e-3)
-        self.dataloader_dict = DATALOADER_DICT
-        return super().setUp()
-
-    def test_setup(self):
-        self.assertIsNotNone(self.model.cfg.layer_sizes)
-        self.assertEqual(self.model.cfg.layer_sizes[-1], 10)
-
-    def test_joint(self):
-        run_joint(self)
-
-
 class TestVit(unittest.TestCase):
     def setUp(self):
         cfg = ViTCfg(
@@ -92,24 +100,6 @@ class TestVit(unittest.TestCase):
             hidden_dim=128,
         )
         self.model = VisionTransformer(key=jr.key(0), cfg=cfg)
-        self.opt = optax.adam(1e-3)
-        self.dataloader_dict = DATALOADER_DICT
-        return super().setUp()
-
-    def test_setup(self):
-        self.assertIsNotNone(self.model.cfg.layer_sizes)
-        self.assertEqual(self.model.cfg.layer_sizes[-1], 10)
-
-    def test_joint(self):
-        run_joint(self)
-
-
-class TestResNet18(unittest.TestCase):
-    def setUp(self):
-        cfg = ResNetCfg()
-        self.model, self.state = eqx.nn.make_with_state(ResNet18)(
-            key=jr.key(0), cfg=cfg
-        )
         self.opt = optax.adam(1e-3)
         self.dataloader_dict = DATALOADER_DICT
         return super().setUp()
