@@ -120,8 +120,7 @@ class LWF(Algorithm):
         model.layers[-1] = self.shared_model_params[idx]
         for imgs, labels in loader:
             y = self.one_hot(labels)
-            logits = jax.jit(jax.vmap(model))(imgs)
-
+            logits, _ = self.evaluate_step(self.model_state, imgs)
             acc += jax.jit(jnp.mean)(jnp.argmax(logits, 1) == jnp.argmax(y, 1))
 
             loss += jax.jit(jnp.mean)(optax.softmax_cross_entropy(logits, y))
@@ -154,7 +153,7 @@ class LWF(Algorithm):
             return batch_loss, g
 
         @eqx.filter_jit
-        def step_warmup(model, state, imgs, y):
+        def step_warmup(model, opt_state, model_state, imgs, y):
             """Warmup steps only optimize on the new task until convergence."""
             (batch_loss, acc), g = eqx.filter_value_and_grad(
                 self.ce_loss, has_aux=True
@@ -163,11 +162,17 @@ class LWF(Algorithm):
             if self.cfg.apply_r2_penalty:
                 batch_loss, g = apply_r2_penalty(model, batch_loss, g)
 
-            updates, state = self.opt.update(g, state)
-            return eqx.apply_updates(model, updates), state, batch_loss, acc
+            updates, opt_state = self.opt.update(g, opt_state)
+            return (
+                eqx.apply_updates(model, updates),
+                model_state,
+                opt_state,
+                batch_loss,
+                acc,
+            )
 
         # @eqx.filter_jit
-        def step(model, state, imgs, y, batch_no):
+        def step(model, opt_state, model_state, imgs, y, batch_no):
 
             batch_loss = 0.0
             g = jax.tree.map(lambda p: 0, eqx.filter(model, eqx.is_array))
@@ -208,11 +213,12 @@ class LWF(Algorithm):
                 updates, s = old_opt.update(new_g_old_params, s)
                 new_shared_model_params.append(eqx.apply_updates(final_layer, updates))
 
-            updates, state = self.opt.update(g, state)
+            updates, opt_state = self.opt.update(g, opt_state)
             return (
                 eqx.apply_updates(model, updates),
                 new_shared_model_params,
-                state,
+                model_state,
+                opt_state,
                 batch_loss,
                 acc,
             )
@@ -240,7 +246,7 @@ class LWF(Algorithm):
 
         self.model.layers[-1] = self.shared_model_params[idx]
 
-        state = self.opt.init(eqx.filter(self.model, eqx.is_array))
+        opt_state = self.opt.init(eqx.filter(self.model, eqx.is_array))
         for epoch in range(1, epochs + 1):
             if epoch == self.cfg.warmup_epochs + 1 and idx > 0:
                 print("Warmup complete.")
@@ -251,12 +257,17 @@ class LWF(Algorithm):
                 y = self.one_hot(labels)
 
                 if epoch > self.cfg.warmup_epochs and idx > 0:
-                    self.model, self.shared_model_params, state, batch_loss, acc = step(
-                        self.model, state, imgs, y, batch_no
-                    )
+                    (
+                        self.model,
+                        self.shared_model_params,
+                        opt_state,
+                        self.model_state,
+                        batch_loss,
+                        acc,
+                    ) = step(self.model, opt_state, self.model_state, imgs, y, batch_no)
                 else:
-                    self.model, state, batch_loss, acc = step_warmup(
-                        self.model, state, imgs, y
+                    self.model, opt_state, self.model_state, batch_loss, acc = (
+                        step_warmup(self.model, opt_state, self.model_state, imgs, y)
                     )
 
                 epoch_loss += batch_loss
