@@ -13,6 +13,7 @@ theme:
 
 nav:
   - Home: index.md
+  - Intro & Getting Started: intro.md
   - API Reference:
     - Overview: api/Overview.md
     - Models: api/models.md

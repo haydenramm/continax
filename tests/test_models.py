@@ -13,7 +13,7 @@ import unittest
 import jax.random as jr
 import optax
 
-from continax.algorithms import Joint
+from continax.algorithms import GEM, LWF, VCL, VOGN, Joint, NaiveFinetune
 from continax.benchmarks import SplitMNIST
 from continax.models import *
 
@@ -34,6 +34,31 @@ def run_joint(testcase):
         testcase.opt,
         model_state=testcase.model_state,
     )
+    joint.run_continual_learning_loop(epochs=1)
+
+
+def run_gem(testcase):
+    joint = GEM(testcase.model, testcase.dataloader_dict, testcase.opt)
+    joint.run_continual_learning_loop(epochs=1)
+
+
+def run_naive_finetune(testcase):
+    joint = NaiveFinetune(testcase.model, testcase.dataloader_dict, testcase.opt)
+    joint.run_continual_learning_loop(epochs=1)
+
+
+def run_lwf(testcase):
+    joint = LWF(testcase.model, testcase.dataloader_dict, testcase.opt)
+    joint.run_continual_learning_loop(epochs=1)
+
+
+def run_vcl(testcase):
+    joint = VCL(testcase.model, testcase.dataloader_dict, testcase.opt)
+    joint.run_continual_learning_loop(epochs=1)
+
+
+def run_VOGN(testcase):
+    joint = VOGN(testcase.model, testcase.dataloader_dict, testcase.opt)
     joint.run_continual_learning_loop(epochs=1)
 
 
@@ -77,7 +102,7 @@ class TestVit(unittest.TestCase):
             patch_size=2,
             no_patches=7**2,
             no_heads=1,
-            no_layers=1,
+            no_blocks=1,
             embedding_dim=128,
             hidden_dim=128,
         )
