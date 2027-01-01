@@ -164,12 +164,15 @@ class Algorithm(ABC):
                                    on a single task.
         """
 
-    def visualize_performance(self, dset_name: str) -> None:
+    def visualize_performance(
+        self, dset_name: str, save_path: str | os.PathLike | None = None
+    ) -> None:
         """Method for visualizing the performance of the algorithm on each task for each epoch after
         optimization has concluded.
 
         Args:
             dset_name (str): Name of the dataset, to be displayed.
+            save_path (str | os.PathLike | None): Path at which we will save the image (if a path is supplied).
         """
 
         np.random.seed(0)
@@ -237,6 +240,10 @@ class Algorithm(ABC):
         axs.grid(color="w")
         axs.set_facecolor((0.0, 0.0, 0.0, 0.1))
         fig.tight_layout()
+
+        if save_path is not None:
+            plt.savefig(fname=save_path, dpi=300)
+
         plt.show()
 
     def save_model(self, path: str | os.PathLike) -> None:

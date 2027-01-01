@@ -18,9 +18,11 @@ def main():
     cfg = MLPCfg(layer_sizes=(14**2, 32, 32, 10))
     model = MLP(cfg=cfg)
     opt = optax.adam(1e-2)
-    algo = EWC(model, DATALOADER_DICT, opt, lam=1e2)
+    algo = EWC(model, DATALOADER_DICT, opt, lam=1e1)
     algo.run_continual_learning_loop(5)
-    algo.visualize_performance(dset_name="SplitMNIST")
+    algo.visualize_performance(
+        dset_name="SplitMNIST", save_path="./docs/figures/ewc_performance.png"
+    )
 
 
 if __name__ == "__main__":
