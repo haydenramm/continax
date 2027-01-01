@@ -2,7 +2,7 @@ import jax.random as jr
 import optax
 
 import continax as ctx
-from continax.algorithms import EWC, Joint, NaiveFinetune
+from continax.algorithms import EWC
 
 LR = 1e-2
 
@@ -33,18 +33,4 @@ ewc = EWC(
     lam=1e3,
 )
 model = ewc.run_continual_learning_loop(epochs=epochs_per_task)
-ewc.display_stats()
-
-# Naive Finetuning (EWC)
-model = ctx.models.MLP(key=km, cfg=cfg)
-
-nf = NaiveFinetune(model=model, optimizer=optimizer, dataloader_dict=dataloader_dict)
-model = nf.run_continual_learning_loop(epochs=epochs_per_task)
-nf.display_stats()
-
-# Joint
-model = ctx.models.MLP(key=km, cfg=cfg)
-
-joint = Joint(model=model, optimizer=optimizer, dataloader_dict=dataloader_dict)
-model = joint.run_continual_learning_loop(epochs=epochs_per_task)
-nf.display_stats()
+ewc.visualize_performance()
