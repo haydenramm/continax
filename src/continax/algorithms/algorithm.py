@@ -4,7 +4,9 @@ from abc import ABC, abstractmethod
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import matplotlib as mpl
 import matplotlib.pyplot as plt
+import numpy as np
 import optax
 from torch.utils.data import DataLoader
 
@@ -170,19 +172,29 @@ class Algorithm(ABC):
             dset_name (str): Name of the dataset, to be displayed.
         """
 
+        np.random.seed(0)
+
+        def get_color():
+            return np.random.uniform(size=(3,))
+
         fig, axs = plt.subplots(figsize=(16, 9), ncols=1, nrows=1)
         title = f"Accuracy for Each Task in {dset_name} for {self.algorithm_name}"
         fig.suptitle(title)
 
         # Plot losses and accuracies across tasks
-        xs = jnp.arange(sum(self.epochs)) + 1
+        xs = jnp.arange(sum(self.epochs))
         for i in range(len(self.stats)):
-            axs.plot(xs, self.stats[i]["accs"], label=f"Task {i} acc.")
-            # axs.plot(xs, self.stats[i]["losses"], label=f"Task {i} losses")
+            color = get_color()
+            accs = jnp.array(self.stats[i]["accs"])
+            with mpl.rc_context({"lines.linewidth": 4}):
+                axs.plot(xs, accs, label=f"Task {i} acc.", color=color)
+            axs.fill_between(
+                xs, y1=jnp.zeros_like(accs), y2=accs, alpha=0.3, color=color
+            )
 
         # Plot task boundaries as vertical dashed lines
         axs.vlines(
-            x=1,
+            x=0,
             ymin=0,
             ymax=1,
             linestyles="--",
@@ -203,8 +215,12 @@ class Algorithm(ABC):
             label="Task boundaries",
         )
 
+        axs.spines["right"].set_visible(False)
+        axs.spines["left"].set_visible(False)
+        axs.spines["top"].set_visible(False)
         axs.legend()
         axs.set_xlabel("Epoch Number")
+        axs.set_xticks(xs)
         axs.set_ylabel("Accuracy")
         axs.grid(color="w")
         axs.set_facecolor("lightgray")
