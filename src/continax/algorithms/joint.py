@@ -114,4 +114,3 @@ class Joint(Algorithm):
         self.combined_stats["losses"] = current_losses
 
         self.epochs = epochs
-        return self.model

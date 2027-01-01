@@ -320,4 +320,6 @@ class LWF(Algorithm):
 
         self.epochs = epochs
         self.model.layers[-1] = self.shared_model_params[-1]
+
+    def get_model(self):
         return (self.model, self.shared_model_params[:-1])

@@ -386,4 +386,3 @@ class VCL(VariationalAlgorithm):
         self.sigmas = jax.tree.map(
             lambda r: jnp.sqrt(jax.nn.softplus(r) + 1e-8), self.rhos
         )
-        return (self.mus, self.sigmas)

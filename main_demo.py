@@ -32,5 +32,7 @@ ewc = EWC(
     dataloader_dict=dataloader_dict,
     lam=1e3,
 )
-model = ewc.run_continual_learning_loop(epochs=epochs_per_task)
+ewc.run_continual_learning_loop(epochs=epochs_per_task)
 ewc.visualize_performance()
+
+trained_model = ewc.get_model()
