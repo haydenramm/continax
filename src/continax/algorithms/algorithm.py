@@ -177,6 +177,18 @@ class Algorithm(ABC):
         def get_color():
             return np.random.uniform(size=(3,))
 
+        # Define font sizes
+        FONT_SIZE = 16
+        TITLE_FONT_SIZE = 18
+
+        plt.rcParams["font.sans-serif"] = ["Times"]
+        plt.rcParams["font.family"] = "sans-serif"
+        plt.rcParams["font.size"] = FONT_SIZE
+        plt.rcParams["axes.titlesize"] = TITLE_FONT_SIZE
+        plt.rcParams["axes.labelsize"] = FONT_SIZE
+        plt.rcParams["xtick.labelsize"] = FONT_SIZE
+        plt.rcParams["ytick.labelsize"] = FONT_SIZE
+
         fig, axs = plt.subplots(figsize=(16, 9), ncols=1, nrows=1)
         title = f"Accuracy for Each Task in {dset_name} for {self.algorithm_name}"
         fig.suptitle(title)
@@ -223,7 +235,7 @@ class Algorithm(ABC):
         axs.set_xticks(xs)
         axs.set_ylabel("Accuracy")
         axs.grid(color="w")
-        axs.set_facecolor("lightgray")
+        axs.set_facecolor((0.0, 0.0, 0.0, 0.1))
         fig.tight_layout()
         plt.show()
 
