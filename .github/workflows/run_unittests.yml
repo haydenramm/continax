@@ -3,7 +3,8 @@ on:
   push:
     branches: [master]
   pull_request: [master]
-
+permissions:
+  contents: write
 jobs:
   deploy:
     runs-on: ubuntu-latest
