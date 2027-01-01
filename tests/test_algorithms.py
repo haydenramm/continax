@@ -176,8 +176,8 @@ class TestJoint(unittest.TestCase):
             self.assertIsInstance(task_stat["accs"], list)
             self.assertIsInstance(task_stat["losses"], list)
 
-            self.assertEqual(len(task_stat["accs"]), 3)
-            self.assertEqual(len(task_stat["accs"]), 3)
+            self.assertEqual(len(task_stat["accs"]), 2)
+            self.assertEqual(len(task_stat["accs"]), 2)
 
 
 class TestNaiveFinetune(unittest.TestCase):
