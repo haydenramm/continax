@@ -162,27 +162,54 @@ class Algorithm(ABC):
                                    on a single task.
         """
 
-    def visualize_performance(self) -> None:
+    def visualize_performance(self, dset_name: str) -> None:
         """Method for visualizing the performance of the algorithm on each task for each epoch after
-        optimization has concluded."""
+        optimization has concluded.
+
+        Args:
+            dset_name (str): Name of the dataset, to be displayed.
+        """
 
         fig, axs = plt.subplots(figsize=(16, 9), ncols=1, nrows=1)
-        fig.suptitle(f"{self.algorithm_name} CL")
+        title = f"Accuracy for Each Task in {dset_name} for {self.algorithm_name}"
+        fig.suptitle(title)
 
         # Plot losses and accuracies across tasks
-        xs = jnp.arange(sum(self.epochs))
+        xs = jnp.arange(sum(self.epochs)) + 1
         for i in range(len(self.stats)):
-            axs.plot(xs, self.stats[i]["acc"], label=f"Task {i} accuracy")
-            axs.plot(xs, self.stats[i]["losses"], label=f"Task {i} accuracy")
+            axs.plot(xs, self.stats[i]["accs"], label=f"Task {i} acc.")
+            # axs.plot(xs, self.stats[i]["losses"], label=f"Task {i} losses")
 
         # Plot task boundaries as vertical dashed lines
-        for j in range(self.epochs):
+        axs.vlines(
+            x=1,
+            ymin=0,
+            ymax=1,
+            linestyles="--",
+            color="r",
+        )
+        for j in range(len(self.epochs) - 1):
             offset = sum(self.epochs[:j])
-            axs.vlines(x=offset + self.epochs[j], linestyles="--", color="r")
+            axs.vlines(
+                x=offset + self.epochs[j], ymin=0, ymax=1, linestyles="--", color="r"
+            )
+        offset = sum(self.epochs[: len(self.epochs) - 1])
+        axs.vlines(
+            x=offset + self.epochs[len(self.epochs) - 1],
+            ymin=0,
+            ymax=1,
+            linestyles="--",
+            color="r",
+            label="Task boundaries",
+        )
 
         axs.legend()
-        axs.set_xlabel("Number of epochs")
+        axs.set_xlabel("Epoch Number")
+        axs.set_ylabel("Accuracy")
+        axs.grid(color="w")
+        axs.set_facecolor("lightgray")
         fig.tight_layout()
+        plt.show()
 
     def save_model(self, path: str | os.PathLike) -> None:
         """Method for saving the leaves of the model as a binary.
