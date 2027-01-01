@@ -12,7 +12,7 @@ from continax.models import *
 DATALOADER_DICT = SplitMNIST(
     data_path="./data",
     train=True,
-    download=False,
+    download=True,
     downsample_size=14,
     classes_list=[[0, 1], [2, 3]],
     batch_size=256,

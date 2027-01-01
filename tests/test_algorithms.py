@@ -13,7 +13,7 @@ from continax.models import LeNet5, LeNet5Cfg
 DATALOADER_DICT = SplitCIFAR10(
     data_path="./data",
     train=True,
-    download=False,
+    download=True,
     downsample_size=14,
     classes_list=[[0, 1], [2, 3]],
     batch_size=256,
