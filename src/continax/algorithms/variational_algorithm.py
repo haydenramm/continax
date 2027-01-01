@@ -53,7 +53,10 @@ class VariationalAlgorithm(Algorithm):
 
     @abstractmethod
     def run_continual_learning_loop(self, epochs):
-        return self.mus, self.sigmas
+        pass
+
+    def get_model(self):
+        return (self.mus, self.sigmas)
 
     def save_model(self, path):
         eqx.tree_serialise_leaves(path_or_file=f"{path}_mus", pytree=self.mus)

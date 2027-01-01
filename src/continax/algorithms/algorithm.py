@@ -221,4 +221,6 @@ class Algorithm(ABC):
             self.stats[i]["losses"] += current_losses
 
         self.epochs = epochs
+
+    def get_model(self):
         return self.model
