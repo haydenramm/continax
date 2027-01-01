@@ -1,4 +1,3 @@
-import faulthandler
 import unittest
 
 import equinox as eqx
@@ -9,8 +8,6 @@ from torch.utils.data import DataLoader, Subset
 from continax.algorithms import Joint
 from continax.benchmarks import SplitMNIST, numpy_collate
 from continax.models import *
-
-faulthandler.dump_traceback_later(10, repeat=True)
 
 DATALOADER_DICT = SplitMNIST(
     data_path="./data",
