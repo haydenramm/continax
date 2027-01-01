@@ -205,10 +205,11 @@ class VCL(VariationalAlgorithm):
                     rhos_cached=self.rhos_cached,
                     mc_sample_no=self.cfg.mc_sample_no,
                     ce_loss=self.ce_loss,
+                    model_state=self.model_state,
                     X=imgs,
                     y=y,
                     key=key,
-                )
+                )[0]
             )
 
         loss = loss / len(loader)
@@ -265,6 +266,8 @@ class VCL(VariationalAlgorithm):
                 mus_cached,
                 rhos_cached,
             )
+
+            # KL divergence for two Gaussians.
             kld = -0.5 * sum(
                 [
                     jnp.sum(l)
@@ -296,26 +299,30 @@ class VCL(VariationalAlgorithm):
                 return model_state, ce
 
             keys = jr.split(jr.key(key), mc_sample_no)
-            _, ces = lax.scan(sample_and_loss, model_state, keys)
-            return sum(ces) / len(ces), model_state
+            final_model_state, ces = lax.scan(sample_and_loss, model_state, keys)
+            return sum(ces) / len(ces), final_model_state
 
-        return mc_est_ce_loss() + calculate_kld(), model_state
+        mc_loss, model_state = mc_est_ce_loss()
+        kl_loss = calculate_kld()
+        return mc_loss + kl_loss, model_state
 
     def train_single_task(self, idx, loader, epochs):
 
         @eqx.filter_jit
         def step(mus, rhos, opt_state, model_state, X, y, key):
-            ((loss, model_state), g) = eqx.filter_value_and_grad(self.total_loss)(
+            ((loss, model_state), g) = eqx.filter_value_and_grad(
+                self.total_loss, has_aux=True
+            )(
                 (mus, rhos),
-                model_pytree=self.model,
-                mus_cached=self.mus_cached,
-                rhos_cached=self.rhos_cached,
-                mc_sample_no=self.cfg.mc_sample_no,
-                ce_loss=self.ce_loss,
-                model_state=model_state,
-                X=X,
-                y=y,
-                key=key,
+                self.model,
+                self.mus_cached,
+                self.rhos_cached,
+                self.cfg.mc_sample_no,
+                self.ce_loss,
+                model_state,
+                X,
+                y,
+                key,
             )
             updates, opt_state = self.opt.update(g, opt_state)
             return eqx.apply_updates((mus, rhos), updates), opt_state, model_state, loss

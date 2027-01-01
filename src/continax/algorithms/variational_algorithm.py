@@ -30,7 +30,9 @@ class VariationalAlgorithm(Algorithm):
 
     @staticmethod
     @eqx.filter_jit
-    def ce_loss(model: eqx.Module, X: jax.Array, y: jax.Array, model_state) -> float:
+    def ce_loss(
+        model: eqx.Module, X: jax.Array, y: jax.Array, model_state
+    ) -> tuple[float, tuple]:
         """Cross-entropy loss function. Unlike the implementation in the base algorithm class, this does not
         give an accuracy calculation.
 
@@ -38,14 +40,15 @@ class VariationalAlgorithm(Algorithm):
             model (eqx.Module): Model on which we are performing optimization.
             X (jax.Array):      Samples from the training set.
             y (jax.Array):      One-hot encoded ground truth labels for the samples from the dataset.
+            model_state (tuple):
 
         Returns:
             loss (float):       Loss on the samples.
             model_state (tuple):
         """
-        logits, model_state = jax.vmap(model, in_axes=(0, None), axis_name="batch")(
-            X, model
-        )
+        logits, model_state = jax.vmap(
+            model, in_axes=(0, None), out_axes=(0, None), axis_name="batch"
+        )(X, model_state)
         return jnp.mean(optax.softmax_cross_entropy(logits, y)), model_state
 
     @abstractmethod

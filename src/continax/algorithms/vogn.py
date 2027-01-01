@@ -110,11 +110,13 @@ class VOGN(VariationalAlgorithm):
         cumulative = (
             jax.tree.map(lambda p: jnp.zeros_like(p), mus),
             jax.tree.map(lambda p: jnp.zeros_like(p), mus),
+            model_state,
         )
 
-        def sample_gradients(model_state, key):
+        def sample_gradients(cumulative, key):
+            model_state = cumulative[2]
             sampled_model_parameters = jax.tree.map(
-                lambda m, s: m + jr.normal(key=jr.key(key), shape=s.shape) * s**0.5,
+                lambda m, s: m + jr.normal(key=key, shape=s.shape) * s**0.5,
                 mus,
                 sigmas,
             )
@@ -127,21 +129,22 @@ class VOGN(VariationalAlgorithm):
                 ce_loss, has_aux=True
             )(sampled_model, X, y, model_state)
 
-            cumulative[0] = jax.tree.map(
+            avg_gradient = jax.tree.map(
                 lambda cg, g: cg + g / mc_sample_no, cumulative[0], gradient
             )
-            cumulative[1] = jax.tree.map(
+            avg_squared_gradient = jax.tree.map(
                 lambda sg, g: sg + g**2 / mc_sample_no, cumulative[1], gradient
             )
 
-            return model_state, loss
+            return (avg_gradient, avg_squared_gradient, model_state), loss
 
         keys = jr.split(jr.key(key), mc_sample_no)
-        (avg_gradient, avg_squared_gradient), losses = lax.scan(
-            sample_gradients, init=model_state, xs=keys
-        )
+        cumulative, losses = lax.scan(sample_gradients, init=cumulative, xs=keys)
 
         average_losses = jnp.mean(losses)
+        avg_gradient = cumulative[0]
+        avg_squared_gradient = cumulative[1]
+        model_state = cumulative[2]
 
         return avg_gradient, avg_squared_gradient, average_losses, model_state
 
