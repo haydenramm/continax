@@ -14,7 +14,7 @@ class Visualizer:
         self.epochs = epochs
 
     def plot(self):
-        fig, axs = plt.subplots()
+        _, axs = plt.subplots()
         no_tasks = len(self.stats)
         total_epochs = sum(self.epochs)
 
