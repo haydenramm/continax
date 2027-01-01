@@ -37,7 +37,8 @@ class TestEWC(unittest.TestCase):
 
     def test_run_ewc_loop(self):
         ewc = EWC(self.model, DATALOADER_DICT, OPT, lam=1e2)
-        model = ewc.run_continual_learning_loop(1)
+        ewc.run_continual_learning_loop(1)
+        model = ewc.get_model()
         self.assertIsInstance(model, LeNet5)
 
 
@@ -48,7 +49,8 @@ class TestGEM(unittest.TestCase):
 
     def test_run_gem_loop(self):
         gem = GEM(self.model, DATALOADER_DICT, OPT, memoryset_size=10)
-        model = gem.run_continual_learning_loop(1)
+        gem.run_continual_learning_loop(1)
+        model = gem.get_model()
         self.assertIsInstance(model, LeNet5)
 
 
@@ -60,14 +62,16 @@ class TestLWF(unittest.TestCase):
     def test_run_lwf_loop_warmup_only(self):
         cfg = LWFConfig(warmup_epochs=1)
         lwf = LWF(self.model, DATALOADER_DICT, OPT, cfg=cfg)
-        (model, shared_params) = lwf.run_continual_learning_loop(1)
+        lwf.run_continual_learning_loop(1)
+        (model, shared_params) = lwf.get_model()
         self.assertIsInstance(model, LeNet5)
         self.assertIsInstance(shared_params, list)
 
     def test_run_lwf_loop(self):
         cfg = LWFConfig(warmup_epochs=1)
         lwf = LWF(self.model, DATALOADER_DICT, OPT, cfg=cfg)
-        (model, shared_params) = lwf.run_continual_learning_loop(2)
+        lwf.run_continual_learning_loop(2)
+        (model, shared_params) = lwf.get_model()
         self.assertIsInstance(model, LeNet5)
         self.assertIsInstance(shared_params, list)
 
@@ -83,7 +87,8 @@ class TestVCL(unittest.TestCase):
             DATALOADER_DICT,
             OPT,
         )
-        (model_mus, model_sigmas) = vcl.run_continual_learning_loop(1)
+        vcl.run_continual_learning_loop(1)
+        (model_mus, model_sigmas) = vcl.get_model()
         self.assertIsInstance(model_mus, LeNet5)
         self.assertIsInstance(model_sigmas, LeNet5)
 
@@ -99,7 +104,8 @@ class TestVOGN(unittest.TestCase):
     def test_run_vogn_loop(self):
         cfg = VOGNCfg(alpha_schedule=1)
         vogn = VOGN(self.model, DATALOADER_DICT, OPT, vogn_cfg=cfg)
-        (model_mus, model_sigmas) = vogn.run_continual_learning_loop(1)
+        vogn.run_continual_learning_loop(1)
+        (model_mus, model_sigmas) = vogn.get_model()
         self.assertIsInstance(model_mus, LeNet5)
         self.assertIsInstance(model_sigmas, LeNet5)
 
@@ -114,7 +120,8 @@ class TestJoint(unittest.TestCase):
 
     def test_run_joint_loop(self):
         joint = Joint(self.model, DATALOADER_DICT, OPT)
-        model = joint.run_continual_learning_loop(1)
+        joint.run_continual_learning_loop(1)
+        model = joint.get_model()
         self.assertIsInstance(model, LeNet5)
         self.assertIsInstance(model, LeNet5)
 
