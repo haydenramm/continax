@@ -116,7 +116,7 @@ class GEM(Algorithm):
                 epoch_loss += batch_loss
                 epoch_acc += acc
 
-            self.validate_other_tasks(idx)
+            self.validate_tasks(idx)
 
             epoch_loss = epoch_loss / len(loader)
             epoch_acc = epoch_acc / len(loader)

@@ -111,7 +111,7 @@ class NaiveFinetune(Algorithm):
                 loss += jnp.mean(batch_loss)
                 epoch_acc += acc
 
-            self.validate_other_tasks(idx)
+            self.validate_tasks(idx)
 
             epoch_acc = epoch_acc / len(loader)
             loss = loss / len(loader)

@@ -92,17 +92,18 @@ class Algorithm(ABC):
         loss = loss / len(loader)
         return (acc, loss)
 
-    def validate_other_tasks(self, idx: int) -> None:
+    def validate_tasks(self, excluded_idx: int | None = None) -> None:
         """Loop for performing validation on all tasks except the current task. This includes both
         future and previous tasks.
 
         Args:
             idx (int): Index of the current task, which we will exclude from the validation loop.
+            exclude_current_task    (bool):
         """
 
         # Loop through all other tasks.
         for j in range(len(self.dataloader_dict)):
-            if j != idx:
+            if j != excluded_idx:
                 acc_j, loss_j = self.validate_single_task(
                     loader=self.dataloader_dict[j]
                 )
@@ -214,6 +215,7 @@ class Algorithm(ABC):
                 "If passing epoch numbers as list, list have same number of entries as tasks in the dataloader."
             )
 
+        self.validate_tasks()
         for i, loader in self.dataloader_dict.items():
             print(f"task {i}")
             current_accs, current_losses = self.train_single_task(i, loader, epochs[i])

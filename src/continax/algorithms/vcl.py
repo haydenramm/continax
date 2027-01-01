@@ -215,7 +215,7 @@ class VCL(VariationalAlgorithm):
         loss = loss / len(loader)
         return loss
 
-    def validate_other_tasks(self, model: eqx.Module, idx: int, key: jax.Array) -> None:
+    def validate_tasks(self, model: eqx.Module, idx: int, key: jax.Array) -> None:
         """Loop for performing validation on all tasks except the current task. This includes both
         future and previous tasks. We need access to the model
 
@@ -343,7 +343,7 @@ class VCL(VariationalAlgorithm):
                 epoch_loss += jnp.mean(batch_loss)
 
             key = int(time.time_ns() - round(time.time_ns()))
-            self.validate_other_tasks(self.model, idx, key=key)
+            self.validate_tasks(self.model, idx, key=key)
 
             epoch_loss = epoch_loss / len(loader)
 
