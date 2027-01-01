@@ -248,6 +248,7 @@ class VOGN(VariationalAlgorithm):
                 "If passing epoch nu mbers as list, list have same number of entries as tasks in the dataloader."
             )
 
+        self.validate_tasks()
         for i, loader in self.dataloader_dict.items():
             print(f"Task {i}")
 

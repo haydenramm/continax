@@ -215,7 +215,12 @@ class VCL(VariationalAlgorithm):
         loss = loss / len(loader)
         return loss
 
-    def validate_tasks(self, model: eqx.Module, idx: int, key: jax.Array) -> None:
+    def validate_tasks(
+        self,
+        model: eqx.Module,
+        excluded_idx: int | None = None,
+        key: jax.Array | None = None,
+    ) -> None:
         """Loop for performing validation on all tasks except the current task. This includes both
         future and previous tasks. We need access to the model
 
@@ -225,10 +230,12 @@ class VCL(VariationalAlgorithm):
             idx (int):           Index of the current task, which we will exclude from the validation loop.
             key (jax.Array):     PRNG key for sampling weights from the distribution.
         """
+        if key is None:
+            key = jr.key(0)
 
         # VALIDATE ON OLD TASK
         for j in range(len(self.dataloader_dict)):
-            if j != idx:
+            if j != excluded_idx:
                 loss_j = self.validate_single_task(
                     model=model, loader=self.dataloader_dict[j], key=key
                 )
@@ -365,6 +372,7 @@ class VCL(VariationalAlgorithm):
                 "If passing epoch numbers as list, list have same number of entries as tasks in the dataloader."
             )
 
+        self.validate_tasks(model=self.model)
         for i, loader in self.dataloader_dict.items():
             print(f"Task {i}")
 
