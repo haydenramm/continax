@@ -99,8 +99,8 @@ class TestLWF(unittest.TestCase):
             self.assertIsInstance(task_stat["accs"], list)
             self.assertIsInstance(task_stat["losses"], list)
 
-            self.assertEqual(len(task_stat["accs"]), 3)
-            self.assertEqual(len(task_stat["losses"]), 3)
+            self.assertEqual(len(task_stat["accs"]), 5)
+            self.assertEqual(len(task_stat["losses"]), 5)
 
 
 class TestVCL(unittest.TestCase):
