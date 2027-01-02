@@ -145,7 +145,7 @@ class LWF(Algorithm):
         for j in range(len(self.dataloader_dict)):
             if j != excluded_idx:
                 acc_j, loss_j = self.validate_single_task(
-                    excluded_idx, loader=self.dataloader_dict[j]
+                    j, loader=self.dataloader_dict[j]
                 )
                 self.stats[j]["accs"].append(acc_j)
                 self.stats[j]["losses"].append(loss_j)
