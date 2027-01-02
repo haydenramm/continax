@@ -305,7 +305,7 @@ class VCL(VariationalAlgorithm):
                 ce, model_state = ce_loss(sampled_model, X, y, model_state)
                 return model_state, ce
 
-            keys = jr.split(jr.key(key), mc_sample_no)
+            keys = jr.split(key, mc_sample_no)
             final_model_state, ces = lax.scan(sample_and_loss, model_state, keys)
             return sum(ces) / len(ces), final_model_state
 
@@ -341,7 +341,7 @@ class VCL(VariationalAlgorithm):
             epoch_loss = 0.0
             print(f"Epoch {epoch}")
             for imgs, labels in loader:
-                key = int(time.time_ns() - round(time.time_ns()))
+                key = jr.key(int(time.time_ns() - round(time.time_ns())))
                 y = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
                 (self.mus, self.rhos), opt_state, self.model_state, batch_loss = step(
                     self.mus, self.rhos, opt_state, self.model_state, imgs, y, key
@@ -349,7 +349,7 @@ class VCL(VariationalAlgorithm):
 
                 epoch_loss += jnp.mean(batch_loss)
 
-            key = int(time.time_ns() - round(time.time_ns()))
+            key = jr.key(int(time.time_ns() - round(time.time_ns())))
             self.validate_tasks(self.model, idx, key=key)
 
             epoch_loss = epoch_loss / len(loader)
