@@ -97,7 +97,7 @@ class Algorithm(ABC):
         future and previous tasks.
 
         Args:
-            idx (int): Index of the current task, which we will exclude from the validation loop.
+            excluded_idx (int): Index of the current task, which we will exclude from the validation loop.
         """
 
         # Loop through all other tasks.

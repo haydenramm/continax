@@ -227,7 +227,7 @@ class VCL(VariationalAlgorithm):
         Args:
             model (eqx.Module):  Model pytree. For VCL, we need access to the model directly as we need to perform
                                  parameter sampling.
-            idx (int):           Index of the current task, which we will exclude from the validation loop.
+            excluded_idx (int):           Index of the current task, which we will exclude from the validation loop.
             key (jax.Array):     PRNG key for sampling weights from the distribution.
         """
         if key is None:
