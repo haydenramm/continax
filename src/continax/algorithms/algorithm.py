@@ -98,7 +98,6 @@ class Algorithm(ABC):
 
         Args:
             idx (int): Index of the current task, which we will exclude from the validation loop.
-            exclude_current_task    (bool):
         """
 
         # Loop through all other tasks.
