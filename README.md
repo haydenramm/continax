@@ -7,7 +7,7 @@
 CONTINAX is a library for fast continual learning in JAX. It comes with fresh implementations of a number of popular continual learning algorithms, plus several common model architectures, all written in JAX and derivative libraries (Equinox, Optax). 
 
 ## Installation
-TBD
+TBD — pip install from PyPi.
 
 ## Documentation
 Documentation is available at [https://haydenramm.github.io/continax/](https://haydenramm.github.io/continax/).
