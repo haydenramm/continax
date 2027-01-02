@@ -10,6 +10,9 @@ from continax.benchmarks.vision import numpy_collate
 
 class Joint(Algorithm):
     algorithm_name: str = "Joint"
+    combined_stats: dict
+    stats: dict
+    combined_loader: DataLoader
 
     def __init__(
         self,
@@ -83,9 +86,14 @@ class Joint(Algorithm):
 
         current_losses.append(zero_epoch_loss)
         current_accs.append(zero_epoch_acc)
+        print(f"zero hour acc: {zero_epoch_acc}")
+        print(f"zero hour loss: {zero_epoch_loss}")
+
+        self.validate_all_tasks()
 
         opt_state = self.opt.init(eqx.filter(self.model, eqx.is_array))
         for epoch in range(1, epochs + 1):
+            print(f"Epoch {epoch}")
             epoch_loss = 0.0
             epoch_acc = 0.0
 
@@ -107,6 +115,8 @@ class Joint(Algorithm):
 
             current_accs.append(epoch_acc)
             current_losses.append(loss)
+
+        print(len(current_accs), len(current_losses))
 
         return current_accs, current_losses
 

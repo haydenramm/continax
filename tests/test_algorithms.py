@@ -179,6 +179,10 @@ class TestJoint(unittest.TestCase):
             self.assertEqual(len(task_stat["accs"]), 2)
             self.assertEqual(len(task_stat["accs"]), 2)
 
+        combined_stats = joint.combined_stats
+        self.assertEqual(len(combined_stats["accs"]), 2)
+        self.assertEqual(len(combined_stats["losses"]), 2)
+
 
 class TestNaiveFinetune(unittest.TestCase):
     def setUp(self):
