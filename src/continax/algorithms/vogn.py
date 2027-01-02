@@ -29,6 +29,7 @@ class VOGNCfg(eqx.Module):
         tau_final (float):
         delta (float):
         alpha_schedule (list):
+        N (int):
     """
 
     alpha: float = 1e-3
@@ -40,6 +41,7 @@ class VOGNCfg(eqx.Module):
     tau_final: float = 1
     delta: float = 0.5
     alpha_schedule: list[int] | None = None
+    N: int = 60000
 
 
 class VOGN(VariationalAlgorithm):
@@ -91,6 +93,7 @@ class VOGN(VariationalAlgorithm):
         )
 
         self.alpha = self.cfg.alpha
+        self.tau = self.cfg.tau_init
 
     @staticmethod
     @eqx.filter_jit
@@ -158,6 +161,49 @@ class VOGN(VariationalAlgorithm):
     def _move_tau(ti, tf, epoch, n_epochs):
         return ((tf - ti) / n_epochs) * epoch + ti
 
+    def validate_single_task(self, loader):
+        loss = 0.0
+        for imgs, labels in loader:
+            batch_loss = 0.0
+            y = self.one_hot(labels)
+
+            keys = jr.split(jr.key(0), self.cfg.mc_sample_no)
+            self.vs = jax.tree.map(
+                lambda s: (
+                    (
+                        self.cfg.N
+                        * (s + self.cfg.delta * self.cfg.tau_final * self.cfg.N**-1)
+                    )
+                    ** -1
+                ),
+                self.ss,
+            )
+            for i in range(self.cfg.mc_sample_no):
+                k = keys[i]
+
+                sampled_model_parameters = jax.tree.map(
+                    lambda m, v, k=k: (
+                        m + jr.normal(key=k, shape=v.shape) * jnp.sqrt(v + 1e-8) ** 0.5
+                    ),
+                    self.mus,
+                    self.vs,
+                )
+                model_params, model_static = eqx.partition(self.model, eqx.is_array)
+                model_params = jax.tree.map(
+                    lambda sp, p: sp, sampled_model_parameters, model_params
+                )
+                sampled_model = eqx.combine(model_params, model_static)
+                sampled_model_loss, _ = self.ce_loss(
+                    sampled_model, imgs, y, self.model_state
+                )
+                batch_loss += sampled_model_loss / self.cfg.mc_sample_no
+
+            # Average batch loss over model sample number.
+            loss += batch_loss
+
+        loss = loss / len(loader)
+        return loss
+
     def train_single_task(self, idx, loader, epochs):
 
         @eqx.filter_jit
@@ -198,7 +244,6 @@ class VOGN(VariationalAlgorithm):
 
         current_losses = []
 
-        tau = self.cfg.tau_init
         for epoch in range(1, epochs + 1):
             epoch_loss = 0.0
 
@@ -214,8 +259,8 @@ class VOGN(VariationalAlgorithm):
                     self.model_state,
                     key,
                     cfg=self.cfg,
-                    tau=tau,
-                    N=len(loader),
+                    tau=self.tau,
+                    N=self.cfg.N,
                 )
 
                 epoch_loss += batch_loss
@@ -226,15 +271,19 @@ class VOGN(VariationalAlgorithm):
             ):
                 self.alpha = self._decay_alpha(self.alpha)
 
-            tau = self._move_tau(self.cfg.tau_init, self.cfg.tau_final, epoch, epochs)
+            self.tau = self._move_tau(
+                self.cfg.tau_init, self.cfg.tau_final, epoch, epochs
+            )
 
             epoch_loss = epoch_loss / len(loader)
+            self.validate_tasks(excluded_idx=idx)
 
             if epoch == 1 or epoch % 5 == 0:
                 print(f"Loss at epoch {epoch}: {epoch_loss}")
 
             current_losses.append(epoch_loss)
 
+        print(len(current_losses))
         return current_losses
 
     @timer
@@ -258,6 +307,14 @@ class VOGN(VariationalAlgorithm):
 
             self.stats[i]["losses"] += current_losses
 
+        print(self.stats)
+
         self.epochs = epochs
 
-        self.sigmas = jax.tree.map(lambda v: jnp.sqrt(v + 1e-8), self.ss)
+        self.vs = jax.tree.map(
+            lambda s: (
+                (self.cfg.N * (s + self.cfg.delta * self.tau * self.cfg.N**-1)) ** -1
+            ),
+            self.ss,
+        )
+        self.sigmas = jax.tree.map(lambda v: jnp.sqrt(v + 1e-8), self.vs)
