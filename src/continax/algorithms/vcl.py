@@ -215,20 +215,27 @@ class VCL(VariationalAlgorithm):
         loss = loss / len(loader)
         return loss
 
-    def validate_other_tasks(self, model: eqx.Module, idx: int, key: jax.Array) -> None:
+    def validate_tasks(
+        self,
+        model: eqx.Module,
+        excluded_idx: int | None = None,
+        key: jax.Array | None = None,
+    ) -> None:
         """Loop for performing validation on all tasks except the current task. This includes both
         future and previous tasks. We need access to the model
 
         Args:
             model (eqx.Module):  Model pytree. For VCL, we need access to the model directly as we need to perform
                                  parameter sampling.
-            idx (int):           Index of the current task, which we will exclude from the validation loop.
+            excluded_idx (int):           Index of the current task, which we will exclude from the validation loop.
             key (jax.Array):     PRNG key for sampling weights from the distribution.
         """
+        if key is None:
+            key = jr.key(0)
 
         # VALIDATE ON OLD TASK
         for j in range(len(self.dataloader_dict)):
-            if j != idx:
+            if j != excluded_idx:
                 loss_j = self.validate_single_task(
                     model=model, loader=self.dataloader_dict[j], key=key
                 )
@@ -298,7 +305,7 @@ class VCL(VariationalAlgorithm):
                 ce, model_state = ce_loss(sampled_model, X, y, model_state)
                 return model_state, ce
 
-            keys = jr.split(jr.key(key), mc_sample_no)
+            keys = jr.split(key, mc_sample_no)
             final_model_state, ces = lax.scan(sample_and_loss, model_state, keys)
             return sum(ces) / len(ces), final_model_state
 
@@ -334,7 +341,7 @@ class VCL(VariationalAlgorithm):
             epoch_loss = 0.0
             print(f"Epoch {epoch}")
             for imgs, labels in loader:
-                key = int(time.time_ns() - round(time.time_ns()))
+                key = jr.key(int(time.time_ns() - round(time.time_ns())))
                 y = jax.nn.one_hot(labels, self.model.cfg.layer_sizes[-1])
                 (self.mus, self.rhos), opt_state, self.model_state, batch_loss = step(
                     self.mus, self.rhos, opt_state, self.model_state, imgs, y, key
@@ -342,8 +349,8 @@ class VCL(VariationalAlgorithm):
 
                 epoch_loss += jnp.mean(batch_loss)
 
-            key = int(time.time_ns() - round(time.time_ns()))
-            self.validate_other_tasks(self.model, idx, key=key)
+            key = jr.key(int(time.time_ns() - round(time.time_ns())))
+            self.validate_tasks(self.model, idx, key=key)
 
             epoch_loss = epoch_loss / len(loader)
 
@@ -365,6 +372,7 @@ class VCL(VariationalAlgorithm):
                 "If passing epoch numbers as list, list have same number of entries as tasks in the dataloader."
             )
 
+        self.validate_tasks(model=self.model)
         for i, loader in self.dataloader_dict.items():
             print(f"Task {i}")
 

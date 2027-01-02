@@ -140,12 +140,12 @@ class LWF(Algorithm):
         loss = loss / len(loader)
         return (acc, loss)
 
-    def validate_other_tasks(self, idx: int):
+    def validate_tasks(self, excluded_idx: int | None = None):
         # VALIDATE ON OLD TASK
         for j in range(len(self.dataloader_dict)):
-            if j != idx:
+            if j != excluded_idx:
                 acc_j, loss_j = self.validate_single_task(
-                    idx, loader=self.dataloader_dict[j]
+                    j, loader=self.dataloader_dict[j]
                 )
                 self.stats[j]["accs"].append(acc_j)
                 self.stats[j]["losses"].append(loss_j)
@@ -288,7 +288,7 @@ class LWF(Algorithm):
                 epoch_loss += batch_loss
                 epoch_acc += acc
 
-            self.validate_other_tasks(idx)
+            self.validate_tasks(idx)
             epoch_acc = epoch_acc / len(loader)
             loss = epoch_loss / len(loader)
             if epoch % 10 == 0 or epoch == 1:
@@ -312,6 +312,7 @@ class LWF(Algorithm):
                 "If passing epoch numbers as list, list have same number of entries as tasks in the dataloader."
             )
 
+        self.validate_tasks()
         for i, loader in self.dataloader_dict.items():
             print(f"task {i}")
             current_accs, current_losses = self.train_single_task(i, loader, epochs[i])

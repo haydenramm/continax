@@ -41,6 +41,15 @@ class TestEWC(unittest.TestCase):
         model = ewc.get_model()
         self.assertIsInstance(model, LeNet5)
 
+        stats = ewc.stats
+        self.assertIsInstance(stats, dict)
+        for task_stat in stats.values():
+            self.assertIsInstance(task_stat["accs"], list)
+            self.assertIsInstance(task_stat["losses"], list)
+
+            self.assertEqual(len(task_stat["accs"]), 3)
+            self.assertEqual(len(task_stat["losses"]), 3)
+
 
 class TestGEM(unittest.TestCase):
     def setUp(self):
@@ -52,6 +61,15 @@ class TestGEM(unittest.TestCase):
         gem.run_continual_learning_loop(1)
         model = gem.get_model()
         self.assertIsInstance(model, LeNet5)
+
+        stats = gem.stats
+        self.assertIsInstance(stats, dict)
+        for task_stat in stats.values():
+            self.assertIsInstance(task_stat["accs"], list)
+            self.assertIsInstance(task_stat["losses"], list)
+
+            self.assertEqual(len(task_stat["accs"]), 3)
+            self.assertEqual(len(task_stat["losses"]), 3)
 
 
 class TestLWF(unittest.TestCase):
@@ -75,6 +93,15 @@ class TestLWF(unittest.TestCase):
         self.assertIsInstance(model, LeNet5)
         self.assertIsInstance(shared_params, list)
 
+        stats = lwf.stats
+        self.assertIsInstance(stats, dict)
+        for task_stat in stats.values():
+            self.assertIsInstance(task_stat["accs"], list)
+            self.assertIsInstance(task_stat["losses"], list)
+
+            self.assertEqual(len(task_stat["accs"]), 5)
+            self.assertEqual(len(task_stat["losses"]), 5)
+
 
 class TestVCL(unittest.TestCase):
     def setUp(self):
@@ -95,6 +122,12 @@ class TestVCL(unittest.TestCase):
         flat_sigmas, _ = jax.flatten_util.ravel_pytree(model_sigmas)
         self.assertTrue(jnp.all(flat_sigmas[flat_sigmas > 0]))
 
+        stats = vcl.stats
+        self.assertIsInstance(stats, dict)
+        for task_stat in stats.values():
+            self.assertIsInstance(task_stat["losses"], list)
+            self.assertEqual(len(task_stat["losses"]), 3)
+
 
 class TestVOGN(unittest.TestCase):
     def setUp(self):
@@ -112,6 +145,12 @@ class TestVOGN(unittest.TestCase):
         flat_sigmas, _ = jax.flatten_util.ravel_pytree(model_sigmas)
         self.assertTrue(jnp.all(flat_sigmas[flat_sigmas > 0]))
 
+        stats = vogn.stats
+        self.assertIsInstance(stats, dict)
+        for task_stat in stats.values():
+            self.assertIsInstance(task_stat["losses"], list)
+            self.assertEqual(len(task_stat["losses"]), 3)
+
 
 class TestJoint(unittest.TestCase):
     def setUp(self):
@@ -125,6 +164,19 @@ class TestJoint(unittest.TestCase):
         self.assertIsInstance(model, LeNet5)
         self.assertIsInstance(model, LeNet5)
 
+        stats = joint.stats
+        self.assertIsInstance(stats, dict)
+        for task_stat in stats.values():
+            self.assertIsInstance(task_stat["accs"], list)
+            self.assertIsInstance(task_stat["losses"], list)
+
+            self.assertEqual(len(task_stat["accs"]), 2)
+            self.assertEqual(len(task_stat["losses"]), 2)
+
+        combined_stats = joint.combined_stats
+        self.assertEqual(len(combined_stats["accs"]), 2)
+        self.assertEqual(len(combined_stats["losses"]), 2)
+
 
 class TestNaiveFinetune(unittest.TestCase):
     def setUp(self):
@@ -137,3 +189,12 @@ class TestNaiveFinetune(unittest.TestCase):
         model = naive_finetune.get_model()
         self.assertIsInstance(model, LeNet5)
         self.assertIsInstance(model, LeNet5)
+
+        stats = naive_finetune.stats
+        self.assertIsInstance(stats, dict)
+        for task_stat in stats.values():
+            self.assertIsInstance(task_stat["accs"], list)
+            self.assertIsInstance(task_stat["losses"], list)
+
+            self.assertEqual(len(task_stat["accs"]), 3)
+            self.assertEqual(len(task_stat["losses"]), 3)

@@ -10,6 +10,9 @@ from continax.benchmarks.vision import numpy_collate
 
 class Joint(Algorithm):
     algorithm_name: str = "Joint"
+    combined_stats: dict
+    stats: dict
+    combined_loader: DataLoader
 
     def __init__(
         self,
@@ -68,8 +71,23 @@ class Joint(Algorithm):
 
         current_accs = []
         current_losses = []
-
         loader = self.combined_loader
+
+        zero_epoch_loss = 0.0
+        zero_epoch_acc = 0.0
+
+        for imgs, labels in loader:
+            y = self.one_hot(labels)
+            batch_loss, (acc, _) = self.ce_loss(self.model, imgs, y, self.model_state)
+            zero_epoch_loss += jnp.mean(batch_loss)
+            zero_epoch_acc += acc
+        zero_epoch_acc = zero_epoch_acc / len(loader)
+        zero_epoch_loss = zero_epoch_loss / len(loader)
+
+        current_losses.append(zero_epoch_loss)
+        current_accs.append(zero_epoch_acc)
+
+        self.validate_all_tasks()
 
         opt_state = self.opt.init(eqx.filter(self.model, eqx.is_array))
         for epoch in range(1, epochs + 1):
