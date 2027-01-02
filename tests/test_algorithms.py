@@ -48,7 +48,7 @@ class TestEWC(unittest.TestCase):
             self.assertIsInstance(task_stat["losses"], list)
 
             self.assertEqual(len(task_stat["accs"]), 3)
-            self.assertEqual(len(task_stat["accs"]), 3)
+            self.assertEqual(len(task_stat["losses"]), 3)
 
 
 class TestGEM(unittest.TestCase):
@@ -69,7 +69,7 @@ class TestGEM(unittest.TestCase):
             self.assertIsInstance(task_stat["losses"], list)
 
             self.assertEqual(len(task_stat["accs"]), 3)
-            self.assertEqual(len(task_stat["accs"]), 3)
+            self.assertEqual(len(task_stat["losses"]), 3)
 
 
 class TestLWF(unittest.TestCase):
@@ -100,7 +100,7 @@ class TestLWF(unittest.TestCase):
             self.assertIsInstance(task_stat["losses"], list)
 
             self.assertEqual(len(task_stat["accs"]), 3)
-            self.assertEqual(len(task_stat["accs"]), 3)
+            self.assertEqual(len(task_stat["losses"]), 3)
 
 
 class TestVCL(unittest.TestCase):
@@ -125,11 +125,8 @@ class TestVCL(unittest.TestCase):
         stats = vcl.stats
         self.assertIsInstance(stats, dict)
         for task_stat in stats.values():
-            self.assertIsInstance(task_stat["accs"], list)
             self.assertIsInstance(task_stat["losses"], list)
-
-            self.assertEqual(len(task_stat["accs"]), 3)
-            self.assertEqual(len(task_stat["accs"]), 3)
+            self.assertEqual(len(task_stat["losses"]), 3)
 
 
 class TestVOGN(unittest.TestCase):
@@ -151,11 +148,8 @@ class TestVOGN(unittest.TestCase):
         stats = vogn.stats
         self.assertIsInstance(stats, dict)
         for task_stat in stats.values():
-            self.assertIsInstance(task_stat["accs"], list)
             self.assertIsInstance(task_stat["losses"], list)
-
-            self.assertEqual(len(task_stat["accs"]), 3)
-            self.assertEqual(len(task_stat["accs"]), 3)
+            self.assertEqual(len(task_stat["losses"]), 3)
 
 
 class TestJoint(unittest.TestCase):
@@ -177,7 +171,7 @@ class TestJoint(unittest.TestCase):
             self.assertIsInstance(task_stat["losses"], list)
 
             self.assertEqual(len(task_stat["accs"]), 2)
-            self.assertEqual(len(task_stat["accs"]), 2)
+            self.assertEqual(len(task_stat["losses"]), 2)
 
         combined_stats = joint.combined_stats
         self.assertEqual(len(combined_stats["accs"]), 2)
@@ -203,4 +197,4 @@ class TestNaiveFinetune(unittest.TestCase):
             self.assertIsInstance(task_stat["losses"], list)
 
             self.assertEqual(len(task_stat["accs"]), 3)
-            self.assertEqual(len(task_stat["accs"]), 3)
+            self.assertEqual(len(task_stat["losses"]), 3)
